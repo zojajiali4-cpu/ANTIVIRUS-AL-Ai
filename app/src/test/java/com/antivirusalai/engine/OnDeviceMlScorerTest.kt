@@ -50,4 +50,46 @@ class OnDeviceMlScorerTest {
         val (score, _) = model.predict(MlFeatureVector(1, mapOf("debuggable" to 0f)))
         assertTrue(score < model.threshold)
     }
+    @Test
+    fun schemaTwoModelLoadsAndLegacySchemaOneIsRejected() {
+        val json = modelJson("ALAI-MV-FOREST/2", 2)
+        val parsed = MlForestModel.parse(json)
+        val (score, _) = parsed.predict(MlFeatureVector(OnDeviceMlScorer.FEATURE_NAMES.size, emptyMap()))
+        assertEquals(0.25f, score, 0.0001f)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun schemaOneModelIsRejectedAfterDexFeatureSemanticsChange() {
+        MlForestModel.parse(modelJson("ALAI-MV-FOREST/1", 1))
+    }
+
+    @Test
+    fun dexCapabilityFeatureRequiresAnObservedInvokeInstruction() {
+        val report = StaticAnalysisReport(
+            format = "APK",
+            supported = true,
+            complete = true,
+            entryCount = 1,
+            expandedBytes = 128L,
+            evidence = emptyList(),
+            signalCategories = emptySet(),
+            riskPoints = 0,
+            dexMethodCallCounts = mapOf("Landroid/telephony/SmsManager;->sendTextMessage" to 2)
+        )
+
+        val features = OnDeviceMlScorer.extractFeatures(
+            apk = null,
+            static = report,
+            fileSizeBytes = 128L,
+            contentEngineState = ContentEngineState.UNAVAILABLE
+        )
+
+        assertEquals(1f, features.values["dex_sms_api"] ?: 0f, 0f)
+    }
+
+    private fun modelJson(format: String, schemaVersion: Int): String {
+        val features = OnDeviceMlScorer.FEATURE_NAMES.joinToString(",") { "\"$it\"" }
+        return """{"format":"$format","model_version":"2.0.0","feature_schema_version":$schemaVersion,"decision_threshold":0.5,"features":[$features],"trees":[[[-1,0.0,-1,-1,0.25]]]}"""
+    }
+
 }
