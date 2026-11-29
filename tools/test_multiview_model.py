@@ -55,6 +55,29 @@ class MultiViewTrainerTests(unittest.TestCase):
             self.assertNotEqual(result["calibration"]["independent_groups"], 0)
             self.assertTrue(all(len(tree) <= 2047 for tree in result["trees"]))
 
+    def test_rejects_missing_feature_values_instead_of_zero_filling(self):
+        rows = []
+        for group_index in range(30):
+            for sample_index in range(10):
+                row = {name: 0.0 for name in FEATURES}
+                row["apk_present"] = 1.0
+                row["label"] = sample_index % 2
+                row["family_group"] = f"group-{group_index:03d}"
+                rows.append(row)
+        frame = pd.DataFrame(rows)
+        frame.loc[0, FEATURES[0]] = np.nan
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            csv_path = root / "missing-feature.csv"
+            frame.to_csv(csv_path, index=False)
+            with self.assertRaisesRegex(ValueError, "Missing, non-numeric or non-finite"):
+                train_dataset(
+                    csv_path, root / "out.json", label_column="label",
+                    group_column="family_group", dataset_name="test",
+                    dataset_reference="test", dataset_license="test",
+                )
+
     def test_rejects_unknown_labels(self):
         frame = pd.DataFrame([{name: 0 for name in FEATURES}])
         frame["label"] = "uncertain"
