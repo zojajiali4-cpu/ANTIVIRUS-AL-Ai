@@ -217,11 +217,17 @@ internal object Droidware68FeatureExtractor {
         extractDexFeatures(input, values, diagnostics)
 
         val missing = FEATURE_NAMES.filterNot(values::containsKey)
+        // The linked map is deliberately emitted in the exact CSV/model column
+        // order. Never rely on modality processing order when serializing input.
+        val orderedValues = linkedMapOf<String, Float>()
+        FEATURE_NAMES.forEach { feature ->
+            values[feature]?.let { orderedValues[feature] = it }
+        }
         val parityVerified = input.javaSourceParityVerified &&
             input.manifestParityVerified &&
             input.dexParityVerified
         return Droidware68ExtractionResult(
-            values = values.toMap(),
+            values = orderedValues,
             missingFeatures = missing,
             complete = missing.isEmpty(),
             parityVerified = parityVerified,
