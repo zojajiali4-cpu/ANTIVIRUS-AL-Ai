@@ -14,6 +14,7 @@ internal data class ScanVerdictReadiness(
     val staticAnalysisSupported: Boolean,
     val staticAnalysisComplete: Boolean,
     val requiredStagesCompleted: Boolean,
+    val onDeviceModelReady: Boolean,
     val noKnownThreatMatches: Boolean
 )
 
@@ -27,5 +28,6 @@ internal object ScanVerdictPolicy {
             readiness.staticAnalysisSupported &&
             readiness.staticAnalysisComplete &&
             readiness.requiredStagesCompleted &&
+            readiness.onDeviceModelReady &&
             readiness.noKnownThreatMatches
 }
