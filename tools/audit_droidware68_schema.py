@@ -77,7 +77,7 @@ def audit_dataset(path: str | Path) -> dict[str, Any]:
             details = {
                 "missing_columns": missing,
                 "unexpected_columns": unexpected,
-                "column_order_matches": not missing and not unexpected,
+                "column_order_matches": actual == EXPECTED_COLUMNS,
                 "expected_column_count": len(EXPECTED_COLUMNS),
                 "actual_column_count": len(actual),
             }
