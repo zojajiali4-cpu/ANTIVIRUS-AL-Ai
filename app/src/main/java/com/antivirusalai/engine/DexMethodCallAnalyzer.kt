@@ -27,13 +27,25 @@ internal object DexMethodCallAnalyzer {
     private const val MAX_INSTRUCTIONS = 1_500_000
     private const val MAX_COUNT_PER_METHOD = 1_000_000
 
-    fun analyze(bytes: ByteArray): DexMethodCallAnalysis {
+    fun analyze(
+        bytes: ByteArray,
+        classLimit: Int = MAX_CLASSES,
+        methodLimit: Int = MAX_METHODS,
+        instructionLimit: Int = MAX_INSTRUCTIONS
+    ): DexMethodCallAnalysis {
         if (bytes.size < DEX_HEADER_SIZE || !bytes.startsWithDexMagic()) {
             return failed("DEX_HEADER_INVALID")
         }
 
+        if (classLimit <= 0 || methodLimit <= 0 || instructionLimit <= 0) {
+            return failed("DEX_ANALYSIS_BUDGET_REACHED")
+        }
+
         return try {
             val dexFile = DexBackedDexFile(null, bytes)
+            val boundedClassLimit = classLimit.coerceAtMost(MAX_CLASSES)
+            val boundedMethodLimit = methodLimit.coerceAtMost(MAX_METHODS)
+            val boundedInstructionLimit = instructionLimit.coerceAtMost(MAX_INSTRUCTIONS)
             val counts = linkedMapOf<String, Int>()
             var classesVisited = 0
             var methodsVisited = 0
@@ -41,14 +53,14 @@ internal object DexMethodCallAnalyzer {
             var complete = true
 
             classLoop@ for (classDef in dexFile.classes) {
-                if (classesVisited >= MAX_CLASSES) {
+                if (classesVisited >= boundedClassLimit) {
                     complete = false
                     break
                 }
                 classesVisited++
 
                 for (method in classDef.methods) {
-                    if (methodsVisited >= MAX_METHODS) {
+                    if (methodsVisited >= boundedMethodLimit) {
                         complete = false
                         break@classLoop
                     }
@@ -56,7 +68,7 @@ internal object DexMethodCallAnalyzer {
 
                     val implementation = method.implementation ?: continue
                     for (instruction in implementation.instructions) {
-                        if (instructionsVisited >= MAX_INSTRUCTIONS) {
+                        if (instructionsVisited >= boundedInstructionLimit) {
                             complete = false
                             break@classLoop
                         }
