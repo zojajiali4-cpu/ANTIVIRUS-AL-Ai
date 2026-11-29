@@ -80,8 +80,8 @@ internal data class MlForestModel(
                 "MODEL_SIZE_LIMIT"
             }
             val root = JSONObject(json)
-            require(root.optString("format") == "ALAI-MV-FOREST/1") { "MODEL_FORMAT_UNSUPPORTED" }
-            require(root.optInt("feature_schema_version", -1) == 1) { "MODEL_FEATURE_SCHEMA_VERSION_UNSUPPORTED" }
+            require(root.optString("format") == "ALAI-MV-FOREST/2") { "MODEL_FORMAT_UNSUPPORTED" }
+            require(root.optInt("feature_schema_version", -1) == 2) { "MODEL_FEATURE_SCHEMA_VERSION_UNSUPPORTED" }
             val version = root.optString("model_version")
             require(version.isNotBlank() && version.length <= 32) { "MODEL_VERSION_INVALID" }
             val threshold = root.optDouble("decision_threshold", Double.NaN).toFloat()
