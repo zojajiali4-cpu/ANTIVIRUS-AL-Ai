@@ -74,8 +74,13 @@ internal object DexMethodCallAnalyzer {
                         }
                         instructionsVisited++
 
-                        // Enum names are the stable DEX opcode identifiers (INVOKE_*).
-                        if (!instruction.opcode.name.startsWith("INVOKE_")) continue
+                        // dexlib2 exposes the Dalvik mnemonic in Opcode.name (for example
+                        // "invoke-virtual") rather than the Java enum constant name.
+                        // Accept both representations to remain robust across library releases.
+                        val opcodeName = instruction.opcode.name
+                        if (!opcodeName.startsWith("invoke-", ignoreCase = true) &&
+                            !opcodeName.startsWith("INVOKE_", ignoreCase = true)
+                        ) continue
                         val reference = (instruction as? ReferenceInstruction)?.reference
                         if (reference !is MethodReference) continue
 
