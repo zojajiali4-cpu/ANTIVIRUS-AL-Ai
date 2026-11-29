@@ -471,7 +471,7 @@ object ScanEngine {
                     evidence += ScanEvidence(
                         "ON_DEVICE_ML_MODEL_NOT_INSTALLED",
                         "Validated on-device AI model is not packaged",
-                        "The feature pipeline is active, but no trained and independently evaluated model artifact is installed. AI does not affect this file's verdict.",
+                        "The feature pipeline is active, but no trained and independently evaluated model artifact is installed. No AI score is produced, and this APK cannot receive a NO_KNOWN_INDICATOR result until a validated on-device model is available.",
                         EvidenceSeverity.INFO
                     )
                 }
