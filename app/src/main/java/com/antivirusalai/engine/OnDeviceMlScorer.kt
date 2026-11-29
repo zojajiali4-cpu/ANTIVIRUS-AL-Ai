@@ -239,13 +239,52 @@ object OnDeviceMlScorer {
         values["permission_camera"] = bit(permission("android.permission.CAMERA"))
         values["permission_boot"] = bit(permission("android.permission.RECEIVE_BOOT_COMPLETED"))
 
-        values["dex_sms_api"] = bit(evidence("DEX_SMS_API_REFERENCE"))
-        values["dex_package_install_api"] = bit(evidence("DEX_PACKAGE_INSTALL_API"))
-        values["dex_dynamic_code_loading"] = bit(evidence("DEX_DYNAMIC_CODE_LOADING"))
-        values["dex_process_execution"] = bit(evidence("DEX_PROCESS_BUILDER_API", "DEX_RUNTIME_API"))
-        values["dex_accessibility_api"] = bit(evidence("DEX_ACCESSIBILITY_API"))
-        values["dex_device_admin_api"] = bit(evidence("DEX_DEVICE_ADMIN_API"))
-        values["dex_network_api"] = bit(evidence("DEX_SOCKET_API") || category("NETWORK_API"))
+        fun invoked(ownerPrefix: String, vararg methodNames: String): Boolean =
+            static.dexMethodCallCounts.any { (signature, count) ->
+                count > 0 && signature.startsWith(ownerPrefix) &&
+                    (methodNames.isEmpty() || signature.substringAfter("->", "") in methodNames)
+            }
+
+        values["dex_sms_api"] = bit(
+            invoked("Landroid/telephony/SmsManager;") ||
+                invoked("Landroid/telephony/gsm/SmsManager;")
+        )
+        values["dex_package_install_api"] = bit(
+            invoked("Landroid/content/pm/PackageInstaller;") ||
+                invoked("Landroid/content/pm/PackageInstaller\$Session;")
+        )
+        values["dex_dynamic_code_loading"] = bit(
+            invoked("Ldalvik/system/DexClassLoader;") ||
+                invoked("Ldalvik/system/InMemoryDexClassLoader;") ||
+                invoked("Ldalvik/system/PathClassLoader;") ||
+                invoked("Ldalvik/system/BaseDexClassLoader;") ||
+                invoked("Ljava/lang/ClassLoader;", "loadClass") ||
+                invoked("Ljava/lang/Class;", "forName")
+        )
+        values["dex_process_execution"] = bit(
+            invoked("Ljava/lang/ProcessBuilder;", "start") ||
+                invoked("Ljava/lang/Runtime;", "exec")
+        )
+        values["dex_accessibility_api"] = bit(
+            static.dexMethodCallCounts.any { (signature, count) ->
+                count > 0 && (
+                    signature.startsWith("Landroid/accessibilityservice/") ||
+                        signature.startsWith("Landroid/view/accessibility/AccessibilityNodeInfo;")
+                    )
+            }
+        )
+        values["dex_device_admin_api"] = bit(
+            invoked("Landroid/app/admin/DevicePolicyManager;") ||
+                invoked("Landroid/app/admin/DeviceAdminReceiver;")
+        )
+        values["dex_network_api"] = bit(
+            invoked("Ljava/net/Socket;") ||
+                invoked("Ljava/net/DatagramSocket;") ||
+                invoked("Ljava/net/URL;", "openConnection", "openStream") ||
+                invoked("Ljava/net/HttpURLConnection;") ||
+                invoked("Ljavax/net/ssl/SSLSocket;") ||
+                invoked("Lokhttp3/OkHttpClient;", "newCall")
+        )
         values["elf_execve_symbol"] = bit(evidence("ELF_EXECVE_SYMBOL"))
         values["elf_system_symbol"] = bit(evidence("ELF_SYSTEM_SYMBOL"))
         values["elf_ptrace_symbol"] = bit(evidence("ELF_PTRACE_SYMBOL"))
