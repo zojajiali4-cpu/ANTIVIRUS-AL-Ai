@@ -32,7 +32,7 @@ FEATURES = [
     "static_analysis_supported", "static_analysis_complete",
     "native_content_engine_complete",
 ]
-FORMAT = "ALAI-MV-FOREST/1"
+FORMAT = "ALAI-MV-FOREST/2"
 
 
 def normalize_labels(series: pd.Series) -> np.ndarray:
@@ -164,7 +164,7 @@ def train_dataset(
         raise ValueError(f"Untouched test recall {measured_recall:.4f} is below the required {minimum_recall:.4f}")
 
     dataset_sha = hashlib.sha256(input_csv.read_bytes()).hexdigest()
-    model_id = hashlib.sha256((dataset_sha + "|" + "|".join(FEATURES)).encode()).hexdigest()[:20]
+    model_id = hashlib.sha256((dataset_sha + "|feature_schema_version=2|" + "|".join(FEATURES)).encode()).hexdigest()[:20]
     positive_index = list(model.classes_).index(1)
     trees = [export_tree(tree, positive_index) for tree in model.estimators_]
     if any(len(tree) > 2047 for tree in trees):
@@ -172,10 +172,10 @@ def train_dataset(
 
     result = {
         "format": FORMAT,
-        "model_version": "1.0.0",
+        "model_version": "2.0.0",
         "model_id": model_id,
         "trained_at_utc": datetime.now(timezone.utc).isoformat(),
-        "feature_schema_version": 1,
+        "feature_schema_version": 2,
         "features": FEATURES,
         "decision_threshold": threshold,
         "dataset": {
