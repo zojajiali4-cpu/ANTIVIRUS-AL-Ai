@@ -63,6 +63,19 @@ class Droidware68FeatureExtractorTest {
     }
 
     @Test
+    fun completeExtractionStillRequiresExplicitParityCertification() {
+        val javaFile = File(temporaryFolder.root, "Sample.java").apply {
+            writeText("class Sample {}")
+        }
+
+        val result = Droidware68FeatureExtractor.extract(completeInput(javaFile))
+
+        assertTrue(result.complete)
+        assertFalse(result.parityVerified)
+        assertFalse(result.modelInputReady)
+    }
+
+    @Test
     fun missingJavaCorpusDoesNotBecomeTwentySixSyntheticZeroes() {
         val input = completeInput(javaFile = null).copy(
             javaSourceEnumerationComplete = false,
