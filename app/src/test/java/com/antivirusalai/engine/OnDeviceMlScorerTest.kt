@@ -22,10 +22,7 @@ class OnDeviceMlScorerTest {
             trees = listOf(tree, tree, tree)
         )
         val (score, explanation) = model.predict(
-            MlFeatureVector(
-                featureCount = OnDeviceMlScorer.FEATURE_NAMES.size,
-                values = mapOf("permission_count" to 7f)
-            )
+            featureVector("permission_count" to 7f)
         )
         assertEquals(0.90f, score, 0.0001f)
         assertEquals(listOf("permission_count"), explanation)
@@ -158,7 +155,7 @@ class OnDeviceMlScorerTest {
         format: String = "ALAI-MV-FOREST/2",
         schemaVersion: Int = 2
     ): String {
-        val features = OnDeviceMlScorer.FEATURE_NAMES.joinToString(",") { "\\\"$it\\\"" }
+        val features = OnDeviceMlScorer.FEATURE_NAMES.joinToString(",") { "\"$it\"" }
         return """{"format":"$format","model_version":"2.0.0","feature_schema_version":$schemaVersion,"decision_threshold":0.5,"features":[$features],"trees":[$tree]}"""
     }
 
