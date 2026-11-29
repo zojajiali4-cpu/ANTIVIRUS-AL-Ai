@@ -91,6 +91,84 @@ def export_tree(estimator, positive_class_index: int):
     return nodes
 
 
+
+def audit_and_group_feature_rows(
+    x: np.ndarray, y: np.ndarray, groups: np.ndarray
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, dict[str, int]]:
+    """
+    Remove exact feature-vector duplicates and conflicting-label vectors, then
+    connect original groups that share any remaining vector. A connected
+    component is indivisible during validation, preventing vector leakage
+    across train/calibration/test even when family/package IDs differ.
+    """
+    if x.ndim != 2 or len(x) != len(y) or len(y) != len(groups) or len(y) == 0:
+        raise ValueError("Feature audit requires aligned, non-empty arrays")
+
+    _, vector_ids, _ = np.unique(x, axis=0, return_inverse=True, return_counts=True)
+    vector_count = int(vector_ids.max()) + 1
+    benign_counts = np.bincount(vector_ids[y == 0], minlength=vector_count)
+    malware_counts = np.bincount(vector_ids[y == 1], minlength=vector_count)
+    conflicting_vectors = (benign_counts > 0) & (malware_counts > 0)
+    conflicting_rows = conflicting_vectors[vector_ids]
+    valid_rows = np.flatnonzero(~conflicting_rows)
+    if len(valid_rows) == 0:
+        raise ValueError("Feature audit removed every row due to conflicting labels")
+
+    # Union original package/family groups with exact feature-vector identities.
+    # This also merges groups transitively when one family overlaps multiple
+    # repeated vectors, ensuring no repeated vector can straddle a split.
+    _, group_ids = np.unique(groups.astype(str), return_inverse=True)
+    group_count = int(group_ids.max()) + 1
+    parent = np.arange(group_count + vector_count, dtype=np.int64)
+    rank = np.zeros(group_count + vector_count, dtype=np.uint8)
+
+    def find(item: int) -> int:
+        root = item
+        while parent[root] != root:
+            root = int(parent[root])
+        while parent[item] != item:
+            next_item = int(parent[item])
+            parent[item] = root
+            item = next_item
+        return root
+
+    def union(left: int, right: int) -> None:
+        left_root, right_root = find(left), find(right)
+        if left_root == right_root:
+            return
+        if rank[left_root] < rank[right_root]:
+            left_root, right_root = right_root, left_root
+        parent[right_root] = left_root
+        if rank[left_root] == rank[right_root]:
+            rank[left_root] += 1
+
+    for row_index in valid_rows:
+        union(int(group_ids[row_index]), group_count + int(vector_ids[row_index]))
+
+    # Keep one representative per exact feature vector after conflicting
+    # labels have been removed. This prevents duplicated rows from dominating
+    # fitting and reported metrics.
+    _, first_positions = np.unique(vector_ids[valid_rows], return_index=True)
+    retained_rows = np.sort(valid_rows[first_positions])
+    component_roots = np.fromiter(
+        (find(int(group_ids[row_index])) for row_index in retained_rows),
+        dtype=np.int64,
+        count=len(retained_rows),
+    )
+    _, leakage_groups = np.unique(component_roots, return_inverse=True)
+
+    quality = {
+        "raw_samples": int(len(y)),
+        "raw_family_groups": int(len(np.unique(groups))),
+        "exact_duplicate_rows_removed": int(len(valid_rows) - len(retained_rows)),
+        "conflicting_feature_vectors": int(np.count_nonzero(conflicting_vectors)),
+        "conflicting_rows_removed": int(np.count_nonzero(conflicting_rows)),
+        "retained_unique_feature_vectors": int(len(retained_rows)),
+        "leakage_components": int(len(np.unique(leakage_groups))),
+    }
+    return x[retained_rows], y[retained_rows], leakage_groups.astype(str), retained_rows, quality
+
+
 def train_dataset(
     input_csv: Path, output_json: Path, *, label_column: str, group_column: str,
     dataset_name: str, dataset_reference: str, dataset_license: str,
@@ -118,22 +196,33 @@ def train_dataset(
         raise ValueError("Label/group metadata must not be model features")
 
     y = normalize_labels(frame[label_column])
-    groups = frame[group_column].fillna("").astype(str).to_numpy()
-    if np.any(groups == ""):
+    source_groups = frame[group_column].fillna("").astype(str).to_numpy()
+    if np.any(source_groups == ""):
         raise ValueError("Group identifiers cannot be empty")
-    if len(frame) < 300 or len(np.unique(groups)) < 30:
-        raise ValueError("At least 300 rows and 30 independent groups are required")
-    if min(np.bincount(y, minlength=2)) < 50:
-        raise ValueError("At least 50 benign and 50 malware examples are required")
 
     numeric = frame[FEATURES].apply(pd.to_numeric, errors="coerce")
     invalid = numeric.isna() | ~np.isfinite(numeric)
     if invalid.to_numpy().any():
         bad_columns = {name: int(count) for name, count in invalid.sum().items() if count}
         raise ValueError(f"Missing, non-numeric or non-finite model feature values: {bad_columns}")
-    x = numeric.clip(-1_000_000, 1_000_000).to_numpy(dtype=np.float32)
+    raw_x = numeric.clip(-1_000_000, 1_000_000).to_numpy(dtype=np.float32)
+    x, y, groups, retained_rows, data_quality = audit_and_group_feature_rows(
+        raw_x, y, source_groups
+    )
+    if len(x) < 300 or len(np.unique(groups)) < 30:
+        raise ValueError(
+            "After exact-duplicate and label-conflict removal, at least 300 "
+            "unique feature vectors and 30 leakage-disjoint groups are required"
+        )
+    if min(np.bincount(y, minlength=2)) < 50:
+        raise ValueError(
+            "After data-quality filtering, at least 50 benign and 50 malware "
+            "unique feature vectors are required"
+        )
+
     if time_column:
-        temporal = group_temporal_train_calibration_test(y, groups, frame[time_column])
+        retained_times = frame.iloc[retained_rows][time_column].reset_index(drop=True)
+        temporal = group_temporal_train_calibration_test(y, groups, retained_times)
         train_idx, calibration_idx, test_idx = temporal.train, temporal.calibration, temporal.test
         temporal_boundaries = temporal.boundaries
         dropped_temporal_rows = int(len(temporal.dropped))
@@ -205,6 +294,7 @@ def train_dataset(
             "name": dataset_name, "reference": dataset_reference,
             "license": dataset_license, "sha256": dataset_sha,
         },
+        "data_quality": data_quality,
         "training": {
             "samples": int(len(train_idx)),
             "benign": int(np.sum(y[train_idx] == 0)),
