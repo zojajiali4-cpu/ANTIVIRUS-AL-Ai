@@ -516,6 +516,11 @@ object ScanEngine {
                         permissionStage.completed && fusionStage.completed &&
                         qualifiedRulesStage.completed && partialRulesStage.completed &&
                         mlStage.completed && mlResult.state != MlModelState.ERROR,
+                    // The model is a required coverage layer only for APKs with parsed
+                    // metadata and a supported APK static report. ZIP/ELF scans do not
+                    // fabricate or require an APK model result.
+                    onDeviceModelReady = apk == null || staticReport.format != "APK" ||
+                        mlResult.state == MlModelState.READY,
                     noKnownThreatMatches = threatMatch == null && localMatch == null &&
                         !eicarMatch && !selfTestMatch && matchedContentRules.isEmpty() &&
                         partialRulesStage.value.isNullOrEmpty() && !mlResult.highRisk &&
