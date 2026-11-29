@@ -7,9 +7,10 @@ import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 /**
  * Reads DEX instructions without loading or executing application code.
  *
- * Counts only actual invoke opcodes whose operand is a DEX method reference.
- * This is deliberately not a Droidware-68 adapter: the public dataset's custom
- * feature definitions are not sufficiently specified to claim parity.
+ * Counts actual invoke opcodes and records method declarations for the small
+ * set of names used by the published Droidware feature recipe. These raw
+ * counts are inputs to a parity-gated adapter; they are not, by themselves,
+ * proof that the Droidware-68 training semantics have been reproduced.
  */
 internal data class DexMethodCallAnalysis(
     val methodCallCounts: Map<String, Int>,
@@ -17,7 +18,11 @@ internal data class DexMethodCallAnalysis(
     val methodsVisited: Int,
     val instructionsVisited: Int,
     val complete: Boolean,
-    val errorCode: String? = null
+    val errorCode: String? = null,
+    /** Number of DEX method declarations grouped by simple method name. */
+    val methodDeclarationCounts: Map<String, Int> = emptyMap(),
+    /** Number of DEX invoke instructions grouped by referenced simple method name. */
+    val simpleMethodCallCounts: Map<String, Int> = emptyMap()
 )
 
 internal object DexMethodCallAnalyzer {
@@ -26,6 +31,34 @@ internal object DexMethodCallAnalyzer {
     private const val MAX_METHODS = 100_000
     private const val MAX_INSTRUCTIONS = 1_500_000
     private const val MAX_COUNT_PER_METHOD = 1_000_000
+
+    // Names that occur in the public Droidware-68 FCG column contract.
+    // Keeping this set small avoids retaining counts for every method name.
+    private val trackedMethodNames = setOf(
+        "checkSelfPermission",
+        "getConnectionInfo",
+        "getSubscriberId",
+        "getDeviceId",
+        "getDrawable",
+        "onResume",
+        "connect",
+        "onTouch",
+        "newWakeLock",
+        "setProgress",
+        "getPackageInfo",
+        "remove",
+        "enqueue",
+        "getSystemService",
+        "cancel",
+        "setAccessible",
+        "openConnection",
+        "registerListener",
+        "getContentResolver",
+        "requestPermissions",
+        "getPrimaryClip",
+        "onPause",
+        "getSimSerialNumber"
+    )
 
     fun analyze(
         bytes: ByteArray,
@@ -47,6 +80,8 @@ internal object DexMethodCallAnalyzer {
             val boundedMethodLimit = methodLimit.coerceAtMost(MAX_METHODS)
             val boundedInstructionLimit = instructionLimit.coerceAtMost(MAX_INSTRUCTIONS)
             val counts = linkedMapOf<String, Int>()
+            val declarationCounts = linkedMapOf<String, Int>()
+            val simpleCallCounts = linkedMapOf<String, Int>()
             var classesVisited = 0
             var methodsVisited = 0
             var instructionsVisited = 0
@@ -66,6 +101,12 @@ internal object DexMethodCallAnalyzer {
                     }
                     methodsVisited++
 
+                    if (method.name in trackedMethodNames) {
+                        declarationCounts[method.name] = (
+                            (declarationCounts[method.name] ?: 0) + 1
+                        ).coerceAtMost(MAX_COUNT_PER_METHOD)
+                    }
+
                     val implementation = method.implementation ?: continue
                     for (instruction in implementation.instructions) {
                         if (instructionsVisited >= boundedInstructionLimit) {
@@ -74,9 +115,8 @@ internal object DexMethodCallAnalyzer {
                         }
                         instructionsVisited++
 
-                        // dexlib2 exposes the Dalvik mnemonic in Opcode.name (for example
-                        // "invoke-virtual") rather than the Java enum constant name.
-                        // Accept both representations to remain robust across library releases.
+                        // dexlib2 exposes the Dalvik mnemonic in Opcode.name
+                        // (for example "invoke-virtual").
                         val opcodeName = instruction.opcode.name
                         if (!opcodeName.startsWith("invoke-", ignoreCase = true) &&
                             !opcodeName.startsWith("INVOKE_", ignoreCase = true)
@@ -84,9 +124,15 @@ internal object DexMethodCallAnalyzer {
                         val reference = (instruction as? ReferenceInstruction)?.reference
                         if (reference !is MethodReference) continue
 
-                        // Overloads are aggregated by declaring class and method name.
-                        val key = reference.definingClass + "->" + reference.name
+                        val methodName = reference.name
+                        val key = reference.definingClass + "->" + methodName
                         counts[key] = ((counts[key] ?: 0) + 1).coerceAtMost(MAX_COUNT_PER_METHOD)
+
+                        if (methodName in trackedMethodNames) {
+                            simpleCallCounts[methodName] = (
+                                (simpleCallCounts[methodName] ?: 0) + 1
+                            ).coerceAtMost(MAX_COUNT_PER_METHOD)
+                        }
                     }
                 }
             }
@@ -97,7 +143,9 @@ internal object DexMethodCallAnalyzer {
                 methodsVisited = methodsVisited,
                 instructionsVisited = instructionsVisited,
                 complete = complete,
-                errorCode = if (complete) null else "DEX_ANALYSIS_BUDGET_REACHED"
+                errorCode = if (complete) null else "DEX_ANALYSIS_BUDGET_REACHED",
+                methodDeclarationCounts = declarationCounts.toMap(),
+                simpleMethodCallCounts = simpleCallCounts.toMap()
             )
         } catch (_: Exception) {
             failed("DEX_PARSE_FAILED")
