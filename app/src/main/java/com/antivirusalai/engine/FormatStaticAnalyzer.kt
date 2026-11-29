@@ -19,7 +19,8 @@ data class StaticAnalysisReport(
     val expandedBytes: Long,
     val evidence: List<ScanEvidence>,
     val signalCategories: Set<String>,
-    val riskPoints: Int
+    val riskPoints: Int,
+    val dexMethodCallCounts: Map<String, Int> = emptyMap()
 )
 
 object FormatStaticAnalyzer {
@@ -37,7 +38,8 @@ object FormatStaticAnalyzer {
         var expanded: Long = 0L,
         var dexBytes: Long = 0L,
         var dexFiles: Int = 0,
-        var complete: Boolean = true
+        var complete: Boolean = true,
+        val dexMethodCallCounts: MutableMap<String, Int> = linkedMapOf()
     )
 
     private data class ApiSignal(
@@ -119,7 +121,8 @@ object FormatStaticAnalyzer {
             riskPoints += scoreCategories(categories)
             return StaticAnalysisReport(
                 if (isApkContainer) "APK" else "ZIP",
-                true, budget.complete, budget.entries, budget.expanded, evidence, categories, riskPoints
+                true, budget.complete, budget.entries, budget.expanded, evidence, categories, riskPoints,
+                budget.dexMethodCallCounts.toMap()
             )
         }
         return StaticAnalysisReport(null, false, true, 0, 0L, emptyList(), emptySet(), 0)
@@ -305,7 +308,7 @@ object FormatStaticAnalyzer {
                 )
                 return
             }
-            analyzeDex(bytes, evidence, categories)
+            analyzeDex(bytes, evidence, categories, budget)
         } else if (bytes.startsWithElf()) {
             riskPointsForElf(bytes, evidence, categories)
         } else if (bytes.startsWithZip()) {
@@ -316,7 +319,8 @@ object FormatStaticAnalyzer {
     private fun analyzeDex(
         bytes: ByteArray,
         evidence: MutableList<ScanEvidence>,
-        categories: MutableSet<String>
+        categories: MutableSet<String>,
+        budget: Budget
     ) {
         if (bytes.size < 0x70 || !bytes.copyOfRange(0, 4).contentEquals(byteArrayOf(0x64, 0x65, 0x78, 0x0a))) {
             evidence += ScanEvidence(
@@ -344,6 +348,28 @@ object FormatStaticAnalyzer {
                 evidence += ScanEvidence(signal.code, signal.title, signal.detail, EvidenceSeverity.LOW)
                 categories += signal.category
             }
+        }
+
+        val invokeAnalysis = DexMethodCallAnalyzer.analyze(bytes)
+        invokeAnalysis.methodCallCounts.forEach { (signature, count) ->
+            budget.dexMethodCallCounts[signature] =
+                ((budget.dexMethodCallCounts[signature] ?: 0) + count).coerceAtMost(1_000_000)
+        }
+        if (!invokeAnalysis.complete) {
+            budget.complete = false
+            evidence += ScanEvidence(
+                "DEX_INVOKE_ANALYSIS_INCOMPLETE",
+                "DEX method-invocation analysis incomplete",
+                "Instruction parsing stopped or failed within its safety budget. Code: ${invokeAnalysis.errorCode ?: "DEX_ANALYSIS_INCOMPLETE"}. No clean conclusion is drawn from incomplete DEX coverage.",
+                EvidenceSeverity.MEDIUM
+            )
+        } else if (invokeAnalysis.instructionsVisited > 0) {
+            evidence += ScanEvidence(
+                "DEX_INVOKE_ANALYSIS_COMPLETE",
+                "DEX method instructions analyzed",
+                "Analyzed ${invokeAnalysis.classesVisited} classes, ${invokeAnalysis.methodsVisited} methods and ${invokeAnalysis.instructionsVisited} instructions. Only actual invoke instructions were counted; no application code was executed.",
+                EvidenceSeverity.INFO
+            )
         }
     }
 
