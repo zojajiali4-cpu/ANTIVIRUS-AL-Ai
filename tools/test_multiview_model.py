@@ -40,7 +40,8 @@ class MultiViewTrainerTests(unittest.TestCase):
                 minimum_recall=0.50, random_state=7, estimators=32,
             )
             self.assertTrue(model_path.is_file())
-            self.assertEqual(result["format"], "ALAI-MV-FOREST/1")
+            self.assertEqual(result["format"], "ALAI-MV-FOREST/2")
+            self.assertEqual(result["feature_schema_version"], 2)
             self.assertEqual(result["features"], FEATURES)
             self.assertEqual(len(result["trees"]), 32)
             self.assertLessEqual(result["validation"]["fpr_at_threshold"], 0.01)
