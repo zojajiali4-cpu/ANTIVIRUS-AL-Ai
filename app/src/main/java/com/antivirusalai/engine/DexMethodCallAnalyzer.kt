@@ -1,6 +1,5 @@
 package com.antivirusalai.engine
 
-import com.android.tools.smali.dexlib2.Opcodes
 import com.android.tools.smali.dexlib2.dexbacked.DexBackedDexFile
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
@@ -34,7 +33,7 @@ internal object DexMethodCallAnalyzer {
         }
 
         return try {
-            val dexFile = DexBackedDexFile(Opcodes.getDefault(), bytes)
+            val dexFile = DexBackedDexFile(null, bytes)
             val counts = linkedMapOf<String, Int>()
             var classesVisited = 0
             var methodsVisited = 0
