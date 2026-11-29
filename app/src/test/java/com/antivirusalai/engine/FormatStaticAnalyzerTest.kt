@@ -69,6 +69,23 @@ class FormatStaticAnalyzerTest {
         assertTrue(report.complete)
     }
 
+    @Test
+    fun malformedDexHeaderPreventsCompleteCoverageClaim() {
+        val dex = ByteArray(0x70)
+        byteArrayOf(0x64, 0x65, 0x78, 0x0a, 0x30, 0x33, 0x35, 0x00).copyInto(dex)
+        ByteBuffer.wrap(dex).order(ByteOrder.LITTLE_ENDIAN).apply {
+            putInt(32, 0x100) // Declared size intentionally differs from the 0x70-byte payload.
+            putInt(36, 0x70)
+            putInt(40, 0x12345678)
+        }
+        val apk = zip("malformed-dex.apk", "classes.dex" to dex)
+
+        val report = FormatStaticAnalyzer.analyze(apk)
+
+        assertFalse(report.complete)
+        assertTrue(report.evidence.any { it.code == "DEX_HEADER_INCONSISTENT" })
+    }
+
     private fun zip(name: String, vararg entries: Pair<String, ByteArray>): File {
         val file = temporary.newFile(name)
         ZipOutputStream(file.outputStream()).use { output ->
