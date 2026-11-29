@@ -21,6 +21,9 @@ class FormatStaticAnalyzerTest {
         val report = FormatStaticAnalyzer.analyze(apk)
         assertTrue(report.supported)
         assertTrue(report.complete)
+        assertTrue(report.dexAnalysisComplete)
+        assertTrue(report.dexMethodDeclarationCounts.isEmpty())
+        assertTrue(report.dexSimpleMethodCallCounts.isEmpty())
         assertTrue(report.signalCategories.contains("PROCESS_EXECUTION"))
         assertTrue(report.evidence.any { it.code == "DEX_PROCESS_BUILDER_API" })
     }
@@ -73,6 +76,7 @@ class FormatStaticAnalyzerTest {
         val report = FormatStaticAnalyzer.analyze(apk)
 
         assertFalse(report.complete)
+        assertFalse(report.dexAnalysisComplete)
         assertTrue(report.evidence.any { it.code == "DEX_HEADER_INCONSISTENT" })
     }
 
