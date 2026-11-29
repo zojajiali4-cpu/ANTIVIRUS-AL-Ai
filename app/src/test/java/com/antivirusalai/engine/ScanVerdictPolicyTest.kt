@@ -14,6 +14,7 @@ class ScanVerdictPolicyTest {
         staticAnalysisSupported = true,
         staticAnalysisComplete = true,
         requiredStagesCompleted = true,
+        onDeviceModelReady = true,
         noKnownThreatMatches = true
     )
 
@@ -36,6 +37,15 @@ class ScanVerdictPolicyTest {
         assertFalse(ScanVerdictPolicy.canDeclareNoKnownIndicator(fullyCovered.copy(staticAnalysisSupported = false)))
         assertFalse(ScanVerdictPolicy.canDeclareNoKnownIndicator(fullyCovered.copy(staticAnalysisComplete = false)))
         assertFalse(ScanVerdictPolicy.canDeclareNoKnownIndicator(fullyCovered.copy(requiredStagesCompleted = false)))
+    }
+
+    @Test
+    fun missingOnDeviceModelPreventsNegativeApkVerdict() {
+        assertFalse(
+            ScanVerdictPolicy.canDeclareNoKnownIndicator(
+                fullyCovered.copy(onDeviceModelReady = false)
+            )
+        )
     }
 
     @Test

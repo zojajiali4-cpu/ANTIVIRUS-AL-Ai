@@ -16,18 +16,14 @@ class FormatStaticAnalyzerTest {
 
     @Test
     fun parsesDexHeaderAndFindsStaticApiReferences() {
-        val dex = ByteArray(256)
-        byteArrayOf(0x64, 0x65, 0x78, 0x0a, 0x30, 0x33, 0x35, 0x00).copyInto(dex)
-        ByteBuffer.wrap(dex).order(ByteOrder.LITTLE_ENDIAN).apply {
-            putInt(32, dex.size)
-            putInt(36, 0x70)
-            putInt(40, 0x12345678)
-        }
-        "java/lang/ProcessBuilder".toByteArray(Charsets.US_ASCII).copyInto(dex, 0x70)
+        val dex = DexTestFixtures.dexWithString("java/lang/ProcessBuilder")
         val apk = zip("sample.apk", "classes.dex" to dex)
         val report = FormatStaticAnalyzer.analyze(apk)
         assertTrue(report.supported)
         assertTrue(report.complete)
+        assertTrue(report.dexAnalysisComplete)
+        assertTrue(report.dexMethodDeclarationCounts.isEmpty())
+        assertTrue(report.dexSimpleMethodCallCounts.isEmpty())
         assertTrue(report.signalCategories.contains("PROCESS_EXECUTION"))
         assertTrue(report.evidence.any { it.code == "DEX_PROCESS_BUILDER_API" })
     }
@@ -67,6 +63,21 @@ class FormatStaticAnalyzerTest {
         val report = FormatStaticAnalyzer.analyze(file)
         assertFalse(report.supported)
         assertTrue(report.complete)
+    }
+
+    @Test
+    fun malformedDexHeaderPreventsCompleteCoverageClaim() {
+        val dex = DexTestFixtures.emptyValidDex().also { bytes ->
+            // The header declares a larger file than the archive entry actually contains.
+            ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).putInt(32, bytes.size + 16)
+        }
+        val apk = zip("malformed-dex.apk", "classes.dex" to dex)
+
+        val report = FormatStaticAnalyzer.analyze(apk)
+
+        assertFalse(report.complete)
+        assertFalse(report.dexAnalysisComplete)
+        assertTrue(report.evidence.any { it.code == "DEX_HEADER_INCONSISTENT" })
     }
 
     private fun zip(name: String, vararg entries: Pair<String, ByteArray>): File {

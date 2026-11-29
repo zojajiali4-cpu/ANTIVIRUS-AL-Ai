@@ -19,7 +19,11 @@ data class StaticAnalysisReport(
     val expandedBytes: Long,
     val evidence: List<ScanEvidence>,
     val signalCategories: Set<String>,
-    val riskPoints: Int
+    val riskPoints: Int,
+    val dexMethodCallCounts: Map<String, Int> = emptyMap(),
+    val dexMethodDeclarationCounts: Map<String, Int> = emptyMap(),
+    val dexSimpleMethodCallCounts: Map<String, Int> = emptyMap(),
+    val dexAnalysisComplete: Boolean = false
 )
 
 object FormatStaticAnalyzer {
@@ -29,6 +33,10 @@ object FormatStaticAnalyzer {
     private const val MAX_EXPANDED_BYTES = 128L * 1024L * 1024L
     private const val MAX_DEX_BYTES = 64L * 1024L * 1024L
     private const val MAX_DEX_FILES = 32
+    private const val MAX_TOTAL_DEX_CLASSES = 20_000
+    private const val MAX_TOTAL_DEX_METHODS = 100_000
+    private const val MAX_TOTAL_DEX_INSTRUCTIONS = 1_500_000
+    private const val MAX_DISTINCT_DEX_METHOD_SIGNATURES = 50_000
     private const val MAX_NESTED_DEPTH = 2
     private const val MAX_COMPRESSION_RATIO = 200L
 
@@ -37,7 +45,15 @@ object FormatStaticAnalyzer {
         var expanded: Long = 0L,
         var dexBytes: Long = 0L,
         var dexFiles: Int = 0,
-        var complete: Boolean = true
+        var complete: Boolean = true,
+        var dexClassesVisited: Int = 0,
+        var dexMethodsVisited: Int = 0,
+        var dexInstructionsVisited: Int = 0,
+        var dexAnalysisExhausted: Boolean = false,
+        var dexAnalysisComplete: Boolean = true,
+        val dexMethodCallCounts: MutableMap<String, Int> = linkedMapOf(),
+        val dexMethodDeclarationCounts: MutableMap<String, Int> = linkedMapOf(),
+        val dexSimpleMethodCallCounts: MutableMap<String, Int> = linkedMapOf()
     )
 
     private data class ApiSignal(
@@ -118,8 +134,18 @@ object FormatStaticAnalyzer {
             }
             riskPoints += scoreCategories(categories)
             return StaticAnalysisReport(
-                if (isApkContainer) "APK" else "ZIP",
-                true, budget.complete, budget.entries, budget.expanded, evidence, categories, riskPoints
+                format = if (isApkContainer) "APK" else "ZIP",
+                supported = true,
+                complete = budget.complete,
+                entryCount = budget.entries,
+                expandedBytes = budget.expanded,
+                evidence = evidence,
+                signalCategories = categories,
+                riskPoints = riskPoints,
+                dexMethodCallCounts = budget.dexMethodCallCounts.toMap(),
+                dexMethodDeclarationCounts = budget.dexMethodDeclarationCounts.toMap(),
+                dexSimpleMethodCallCounts = budget.dexSimpleMethodCallCounts.toMap(),
+                dexAnalysisComplete = budget.dexFiles > 0 && budget.dexAnalysisComplete
             )
         }
         return StaticAnalysisReport(null, false, true, 0, 0L, emptyList(), emptySet(), 0)
@@ -298,6 +324,7 @@ object FormatStaticAnalyzer {
             budget.dexBytes += bytes.size
             if (budget.dexFiles > MAX_DEX_FILES || budget.dexBytes > MAX_DEX_BYTES) {
                 budget.complete = false
+                budget.dexAnalysisComplete = false
                 evidence += ScanEvidence(
                     "DEX_ANALYSIS_LIMIT", "DEX analysis limit reached",
                     "The APK contains more DEX data than the configured analysis budget allows.",
@@ -305,7 +332,7 @@ object FormatStaticAnalyzer {
                 )
                 return
             }
-            analyzeDex(bytes, evidence, categories)
+            analyzeDex(bytes, evidence, categories, budget)
         } else if (bytes.startsWithElf()) {
             riskPointsForElf(bytes, evidence, categories)
         } else if (bytes.startsWithZip()) {
@@ -316,15 +343,18 @@ object FormatStaticAnalyzer {
     private fun analyzeDex(
         bytes: ByteArray,
         evidence: MutableList<ScanEvidence>,
-        categories: MutableSet<String>
+        categories: MutableSet<String>,
+        budget: Budget
     ) {
         if (bytes.size < 0x70 || !bytes.copyOfRange(0, 4).contentEquals(byteArrayOf(0x64, 0x65, 0x78, 0x0a))) {
+            budget.dexAnalysisComplete = false
             evidence += ScanEvidence(
                 "DEX_HEADER_INVALID", "DEX header is invalid",
                 "A file named as DEX data does not contain the expected minimum DEX header.",
                 EvidenceSeverity.MEDIUM
             )
             categories += "FORMAT_ANOMALY"
+            budget.complete = false
             return
         }
         val buffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
@@ -332,6 +362,8 @@ object FormatStaticAnalyzer {
         val headerSize = buffer.getInt(36)
         val endianTag = buffer.getInt(40)
         if (declaredSize != bytes.size.toLong() || headerSize != 0x70 || endianTag != 0x12345678) {
+            budget.complete = false
+            budget.dexAnalysisComplete = false
             evidence += ScanEvidence(
                 "DEX_HEADER_INCONSISTENT", "DEX header fields are inconsistent",
                 "The DEX file size, header size, or endian tag does not match the bounded entry data.",
@@ -344,6 +376,64 @@ object FormatStaticAnalyzer {
                 evidence += ScanEvidence(signal.code, signal.title, signal.detail, EvidenceSeverity.LOW)
                 categories += signal.category
             }
+        }
+
+        if (budget.dexAnalysisExhausted) {
+            budget.dexAnalysisComplete = false
+            return
+        }
+        val invokeAnalysis = DexMethodCallAnalyzer.analyze(
+            bytes = bytes,
+            classLimit = MAX_TOTAL_DEX_CLASSES - budget.dexClassesVisited,
+            methodLimit = MAX_TOTAL_DEX_METHODS - budget.dexMethodsVisited,
+            instructionLimit = MAX_TOTAL_DEX_INSTRUCTIONS - budget.dexInstructionsVisited
+        )
+        budget.dexClassesVisited += invokeAnalysis.classesVisited
+        budget.dexMethodsVisited += invokeAnalysis.methodsVisited
+        budget.dexInstructionsVisited += invokeAnalysis.instructionsVisited
+
+        mergeMethodCounts(budget.dexMethodDeclarationCounts, invokeAnalysis.methodDeclarationCounts)
+        mergeMethodCounts(budget.dexSimpleMethodCallCounts, invokeAnalysis.simpleMethodCallCounts)
+
+        for ((signature, count) in invokeAnalysis.methodCallCounts) {
+            val previous = budget.dexMethodCallCounts[signature]
+            if (previous == null && budget.dexMethodCallCounts.size >= MAX_DISTINCT_DEX_METHOD_SIGNATURES) {
+                budget.complete = false
+                budget.dexAnalysisExhausted = true
+                budget.dexAnalysisComplete = false
+                evidence += ScanEvidence(
+                    "DEX_METHOD_SIGNATURE_LIMIT",
+                    "DEX method-reference limit reached",
+                    "More distinct invoked method signatures were present than the configured analysis budget permits.",
+                    EvidenceSeverity.MEDIUM
+                )
+                break
+            }
+            budget.dexMethodCallCounts[signature] = ((previous ?: 0) + count).coerceAtMost(1_000_000)
+        }
+        if (!invokeAnalysis.complete) {
+            budget.complete = false
+            budget.dexAnalysisExhausted = true
+            budget.dexAnalysisComplete = false
+            evidence += ScanEvidence(
+                "DEX_INVOKE_ANALYSIS_INCOMPLETE",
+                "DEX method-invocation analysis incomplete",
+                "Instruction parsing stopped or failed within its archive-wide safety budget. Code: ${invokeAnalysis.errorCode ?: "DEX_ANALYSIS_INCOMPLETE"}. No clean conclusion is drawn from incomplete DEX coverage.",
+                EvidenceSeverity.MEDIUM
+            )
+        } else if (invokeAnalysis.instructionsVisited > 0) {
+            evidence += ScanEvidence(
+                "DEX_INVOKE_ANALYSIS_COMPLETE",
+                "DEX method instructions analyzed",
+                "Analyzed ${invokeAnalysis.classesVisited} classes, ${invokeAnalysis.methodsVisited} methods and ${invokeAnalysis.instructionsVisited} instructions in this DEX entry. Only actual invoke instructions were counted; no application code was executed.",
+                EvidenceSeverity.INFO
+            )
+        }
+    }
+
+    private fun mergeMethodCounts(target: MutableMap<String, Int>, source: Map<String, Int>) {
+        for ((name, count) in source) {
+            target[name] = ((target[name] ?: 0) + count).coerceAtMost(1_000_000)
         }
     }
 

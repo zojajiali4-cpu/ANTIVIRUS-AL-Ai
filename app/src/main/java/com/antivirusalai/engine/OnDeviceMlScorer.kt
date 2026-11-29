@@ -56,9 +56,14 @@ internal data class MlForestModel(
     val trees: List<MlDecisionTree>
 ) {
     fun predict(features: MlFeatureVector): Pair<Float, List<String>> {
+        require(features.featureCount == featureNames.size && features.values.size == featureNames.size) {
+            "MODEL_FEATURE_VECTOR_SIZE_MISMATCH"
+        }
         val vector = FloatArray(featureNames.size) { index ->
-            val value = features.values[featureNames[index]] ?: 0f
-            if (value.isFinite()) value else 0f
+            val name = featureNames[index]
+            val value = features.values[name] ?: throw IllegalArgumentException("MODEL_FEATURE_MISSING")
+            require(value.isFinite()) { "MODEL_FEATURE_VALUE_INVALID" }
+            value
         }
         val usage = IntArray(featureNames.size)
         val score = trees.map { it.predict(vector, usage) }.average().toFloat()
@@ -80,8 +85,8 @@ internal data class MlForestModel(
                 "MODEL_SIZE_LIMIT"
             }
             val root = JSONObject(json)
-            require(root.optString("format") == "ALAI-MV-FOREST/1") { "MODEL_FORMAT_UNSUPPORTED" }
-            require(root.optInt("feature_schema_version", -1) == 1) { "MODEL_FEATURE_SCHEMA_VERSION_UNSUPPORTED" }
+            require(root.optString("format") == "ALAI-MV-FOREST/2") { "MODEL_FORMAT_UNSUPPORTED" }
+            require(root.optInt("feature_schema_version", -1) == 2) { "MODEL_FEATURE_SCHEMA_VERSION_UNSUPPORTED" }
             val version = root.optString("model_version")
             require(version.isNotBlank() && version.length <= 32) { "MODEL_VERSION_INVALID" }
             val threshold = root.optDouble("decision_threshold", Double.NaN).toFloat()
@@ -111,10 +116,10 @@ internal data class MlForestModel(
                     require(split.isFinite() && malwareScore.isFinite() && malwareScore in 0f..1f) {
                         "MODEL_NODE_VALUE_INVALID"
                     }
-                    if (feature < 0) {
+                    if (feature == -1) {
                         require(left == -1 && right == -1) { "MODEL_LEAF_INVALID" }
                     } else {
-                        require(feature < declaredFeatures.size) { "MODEL_FEATURE_INDEX_INVALID" }
+                        require(feature >= 0 && feature < declaredFeatures.size) { "MODEL_FEATURE_INDEX_INVALID" }
                         require(left in 0 until encodedNodes.length() && right in 0 until encodedNodes.length()) {
                             "MODEL_CHILD_INDEX_INVALID"
                         }
@@ -122,6 +127,28 @@ internal data class MlForestModel(
                     nodes += MlTreeNode(feature, split, left, right, malwareScore)
                 }
                 require(nodes.first().featureIndex >= 0 || nodes.size == 1) { "MODEL_ROOT_INVALID" }
+
+                // Exported sklearn trees use forward-only preorder child indexes.
+                // Enforcing one parent per non-root node rejects cycles, shared children,
+                // disconnected nodes and malformed structures before inference.
+                val parentCounts = IntArray(nodes.size)
+                for (nodeIndex in nodes.indices) {
+                    val node = nodes[nodeIndex]
+                    if (node.featureIndex == -1) continue
+                    require(node.left > nodeIndex && node.right > nodeIndex) {
+                        "MODEL_TREE_CHILD_ORDER_INVALID"
+                    }
+                    require(node.left != node.right) { "MODEL_TREE_SHARED_CHILD" }
+                    parentCounts[node.left]++
+                    parentCounts[node.right]++
+                    require(parentCounts[node.left] == 1 && parentCounts[node.right] == 1) {
+                        "MODEL_TREE_SHARED_CHILD"
+                    }
+                }
+                require(parentCounts[0] == 0) { "MODEL_TREE_ROOT_HAS_PARENT" }
+                for (nodeIndex in 1 until nodes.size) {
+                    require(parentCounts[nodeIndex] == 1) { "MODEL_TREE_NODE_UNREACHABLE" }
+                }
                 trees += MlDecisionTree(nodes)
             }
             return MlForestModel(version, threshold, declaredFeatures, trees)
@@ -239,13 +266,52 @@ object OnDeviceMlScorer {
         values["permission_camera"] = bit(permission("android.permission.CAMERA"))
         values["permission_boot"] = bit(permission("android.permission.RECEIVE_BOOT_COMPLETED"))
 
-        values["dex_sms_api"] = bit(evidence("DEX_SMS_API_REFERENCE"))
-        values["dex_package_install_api"] = bit(evidence("DEX_PACKAGE_INSTALL_API"))
-        values["dex_dynamic_code_loading"] = bit(evidence("DEX_DYNAMIC_CODE_LOADING"))
-        values["dex_process_execution"] = bit(evidence("DEX_PROCESS_BUILDER_API", "DEX_RUNTIME_API"))
-        values["dex_accessibility_api"] = bit(evidence("DEX_ACCESSIBILITY_API"))
-        values["dex_device_admin_api"] = bit(evidence("DEX_DEVICE_ADMIN_API"))
-        values["dex_network_api"] = bit(evidence("DEX_SOCKET_API") || category("NETWORK_API"))
+        fun invoked(ownerPrefix: String, vararg methodNames: String): Boolean =
+            static.dexMethodCallCounts.any { (signature, count) ->
+                count > 0 && signature.startsWith(ownerPrefix) &&
+                    (methodNames.isEmpty() || signature.substringAfter("->", "") in methodNames)
+            }
+
+        values["dex_sms_api"] = bit(
+            invoked("Landroid/telephony/SmsManager;") ||
+                invoked("Landroid/telephony/gsm/SmsManager;")
+        )
+        values["dex_package_install_api"] = bit(
+            invoked("Landroid/content/pm/PackageInstaller;") ||
+                invoked("Landroid/content/pm/PackageInstaller\$Session;")
+        )
+        values["dex_dynamic_code_loading"] = bit(
+            invoked("Ldalvik/system/DexClassLoader;") ||
+                invoked("Ldalvik/system/InMemoryDexClassLoader;") ||
+                invoked("Ldalvik/system/PathClassLoader;") ||
+                invoked("Ldalvik/system/BaseDexClassLoader;") ||
+                invoked("Ljava/lang/ClassLoader;", "loadClass") ||
+                invoked("Ljava/lang/Class;", "forName")
+        )
+        values["dex_process_execution"] = bit(
+            invoked("Ljava/lang/ProcessBuilder;", "start") ||
+                invoked("Ljava/lang/Runtime;", "exec")
+        )
+        values["dex_accessibility_api"] = bit(
+            static.dexMethodCallCounts.any { (signature, count) ->
+                count > 0 && (
+                    signature.startsWith("Landroid/accessibilityservice/") ||
+                        signature.startsWith("Landroid/view/accessibility/AccessibilityNodeInfo;")
+                    )
+            }
+        )
+        values["dex_device_admin_api"] = bit(
+            invoked("Landroid/app/admin/DevicePolicyManager;") ||
+                invoked("Landroid/app/admin/DeviceAdminReceiver;")
+        )
+        values["dex_network_api"] = bit(
+            invoked("Ljava/net/Socket;") ||
+                invoked("Ljava/net/DatagramSocket;") ||
+                invoked("Ljava/net/URL;", "openConnection", "openStream") ||
+                invoked("Ljava/net/HttpURLConnection;") ||
+                invoked("Ljavax/net/ssl/SSLSocket;") ||
+                invoked("Lokhttp3/OkHttpClient;", "newCall")
+        )
         values["elf_execve_symbol"] = bit(evidence("ELF_EXECVE_SYMBOL"))
         values["elf_system_symbol"] = bit(evidence("ELF_SYSTEM_SYMBOL"))
         values["elf_ptrace_symbol"] = bit(evidence("ELF_PTRACE_SYMBOL"))
