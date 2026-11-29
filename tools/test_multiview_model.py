@@ -5,10 +5,50 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from train_multiview_model import FEATURES, train_dataset
+from train_multiview_model import FEATURES, audit_and_group_feature_rows, train_dataset
 
 
 class MultiViewTrainerTests(unittest.TestCase):
+    def test_audit_deduplicates_exact_vectors_and_removes_conflicting_labels(self):
+        x = np.asarray(
+            [[1, 0], [1, 0], [0, 1], [2, 0], [2, 0], [3, 0]],
+            dtype=np.float32,
+        )
+        y = np.asarray([0, 0, 0, 0, 1, 1], dtype=np.int8)
+        groups = np.asarray(["family-a", "family-b", "family-a", "family-c", "family-d", "family-e"])
+
+        clean_x, clean_y, leakage_groups, retained, report = audit_and_group_feature_rows(
+            x, y, groups
+        )
+
+        self.assertEqual(retained.tolist(), [0, 2, 5])
+        self.assertEqual(clean_x.shape, (3, 2))
+        self.assertEqual(clean_y.tolist(), [0, 0, 1])
+        self.assertEqual(leakage_groups[0], leakage_groups[1])
+        self.assertEqual(report["raw_samples"], 6)
+        self.assertEqual(report["exact_duplicate_rows_removed"], 1)
+        self.assertEqual(report["conflicting_feature_vectors"], 1)
+        self.assertEqual(report["conflicting_rows_removed"], 2)
+        self.assertEqual(report["retained_unique_feature_vectors"], 3)
+
+    def test_audit_keeps_identical_vectors_in_one_leakage_component(self):
+        x = np.asarray(
+            [[1, 0], [1, 0], [0, 1], [0, 1], [2, 0]],
+            dtype=np.float32,
+        )
+        y = np.asarray([0, 0, 0, 0, 1], dtype=np.int8)
+        groups = np.asarray(["package-a", "package-b", "package-a", "package-c", "package-d"])
+
+        clean_x, clean_y, leakage_groups, retained, report = audit_and_group_feature_rows(
+            x, y, groups
+        )
+
+        self.assertEqual(len(clean_x), 3)
+        self.assertEqual(len(clean_y), 3)
+        self.assertEqual(leakage_groups[0], leakage_groups[1])
+        self.assertEqual(report["leakage_components"], 2)
+        self.assertEqual(report["exact_duplicate_rows_removed"], 2)
+
     def test_exports_group_validated_mobile_forest(self):
         rng = np.random.default_rng(41)
         rows = []
@@ -43,6 +83,9 @@ class MultiViewTrainerTests(unittest.TestCase):
             self.assertEqual(result["format"], "ALAI-MV-FOREST/2")
             self.assertEqual(result["feature_schema_version"], 2)
             self.assertEqual(result["features"], FEATURES)
+            self.assertEqual(result["data_quality"]["raw_samples"], len(rows))
+            self.assertEqual(result["data_quality"]["exact_duplicate_rows_removed"], 0)
+            self.assertEqual(result["data_quality"]["conflicting_rows_removed"], 0)
             self.assertEqual(len(result["trees"]), 32)
             self.assertLessEqual(result["validation"]["fpr_at_threshold"], 0.01)
             self.assertGreaterEqual(result["validation"]["recall_at_threshold"], 0.50)
