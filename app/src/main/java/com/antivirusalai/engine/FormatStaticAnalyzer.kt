@@ -30,6 +30,10 @@ object FormatStaticAnalyzer {
     private const val MAX_EXPANDED_BYTES = 128L * 1024L * 1024L
     private const val MAX_DEX_BYTES = 64L * 1024L * 1024L
     private const val MAX_DEX_FILES = 32
+    private const val MAX_TOTAL_DEX_CLASSES = 20_000
+    private const val MAX_TOTAL_DEX_METHODS = 100_000
+    private const val MAX_TOTAL_DEX_INSTRUCTIONS = 1_500_000
+    private const val MAX_DISTINCT_DEX_METHOD_SIGNATURES = 50_000
     private const val MAX_NESTED_DEPTH = 2
     private const val MAX_COMPRESSION_RATIO = 200L
 
@@ -39,6 +43,10 @@ object FormatStaticAnalyzer {
         var dexBytes: Long = 0L,
         var dexFiles: Int = 0,
         var complete: Boolean = true,
+        var dexClassesVisited: Int = 0,
+        var dexMethodsVisited: Int = 0,
+        var dexInstructionsVisited: Int = 0,
+        var dexAnalysisExhausted: Boolean = false,
         val dexMethodCallCounts: MutableMap<String, Int> = linkedMapOf()
     )
 
@@ -350,24 +358,46 @@ object FormatStaticAnalyzer {
             }
         }
 
-        val invokeAnalysis = DexMethodCallAnalyzer.analyze(bytes)
-        invokeAnalysis.methodCallCounts.forEach { (signature, count) ->
-            budget.dexMethodCallCounts[signature] =
-                ((budget.dexMethodCallCounts[signature] ?: 0) + count).coerceAtMost(1_000_000)
+        if (budget.dexAnalysisExhausted) return
+        val invokeAnalysis = DexMethodCallAnalyzer.analyze(
+            bytes = bytes,
+            classLimit = MAX_TOTAL_DEX_CLASSES - budget.dexClassesVisited,
+            methodLimit = MAX_TOTAL_DEX_METHODS - budget.dexMethodsVisited,
+            instructionLimit = MAX_TOTAL_DEX_INSTRUCTIONS - budget.dexInstructionsVisited
+        )
+        budget.dexClassesVisited += invokeAnalysis.classesVisited
+        budget.dexMethodsVisited += invokeAnalysis.methodsVisited
+        budget.dexInstructionsVisited += invokeAnalysis.instructionsVisited
+
+        for ((signature, count) in invokeAnalysis.methodCallCounts) {
+            val previous = budget.dexMethodCallCounts[signature]
+            if (previous == null && budget.dexMethodCallCounts.size >= MAX_DISTINCT_DEX_METHOD_SIGNATURES) {
+                budget.complete = false
+                budget.dexAnalysisExhausted = true
+                evidence += ScanEvidence(
+                    "DEX_METHOD_SIGNATURE_LIMIT",
+                    "DEX method-reference limit reached",
+                    "More distinct invoked method signatures were present than the configured analysis budget permits.",
+                    EvidenceSeverity.MEDIUM
+                )
+                break
+            }
+            budget.dexMethodCallCounts[signature] = ((previous ?: 0) + count).coerceAtMost(1_000_000)
         }
         if (!invokeAnalysis.complete) {
             budget.complete = false
+            budget.dexAnalysisExhausted = true
             evidence += ScanEvidence(
                 "DEX_INVOKE_ANALYSIS_INCOMPLETE",
                 "DEX method-invocation analysis incomplete",
-                "Instruction parsing stopped or failed within its safety budget. Code: ${invokeAnalysis.errorCode ?: "DEX_ANALYSIS_INCOMPLETE"}. No clean conclusion is drawn from incomplete DEX coverage.",
+                "Instruction parsing stopped or failed within its archive-wide safety budget. Code: ${invokeAnalysis.errorCode ?: "DEX_ANALYSIS_INCOMPLETE"}. No clean conclusion is drawn from incomplete DEX coverage.",
                 EvidenceSeverity.MEDIUM
             )
         } else if (invokeAnalysis.instructionsVisited > 0) {
             evidence += ScanEvidence(
                 "DEX_INVOKE_ANALYSIS_COMPLETE",
                 "DEX method instructions analyzed",
-                "Analyzed ${invokeAnalysis.classesVisited} classes, ${invokeAnalysis.methodsVisited} methods and ${invokeAnalysis.instructionsVisited} instructions. Only actual invoke instructions were counted; no application code was executed.",
+                "Analyzed ${invokeAnalysis.classesVisited} classes, ${invokeAnalysis.methodsVisited} methods and ${invokeAnalysis.instructionsVisited} instructions in this DEX entry. Only actual invoke instructions were counted; no application code was executed.",
                 EvidenceSeverity.INFO
             )
         }
