@@ -46,6 +46,7 @@ class Droidware68FeatureExtractorTest {
 
         assertTrue(result.complete)
         assertEquals(68, result.values.size)
+        assertEquals(Droidware68FeatureExtractor.FEATURE_NAMES, result.values.keys.toList())
         assertTrue(result.missingFeatures.isEmpty())
         assertEquals(2f, result.values["IPCAbuse"] ?: Float.NaN, 0f)
         assertEquals(1f, result.values["TotalJavaFile"] ?: Float.NaN, 0f)
