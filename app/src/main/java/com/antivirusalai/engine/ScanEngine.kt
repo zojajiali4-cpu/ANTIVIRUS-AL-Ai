@@ -433,6 +433,28 @@ object ScanEngine {
                 fileSizeBytes = totalBytes,
                 contentEngineState = contentEngineState
             )
+            if (apk != null && staticReport.format == "APK") {
+                val droidware68Coverage = Droidware68FeatureExtractor.extract(
+                    Droidware68ExtractionInput(
+                        manifestPermissions = apk.requestedPermissions,
+                        manifestComplete = true,
+                        dexMethodDeclarationCounts = staticReport.dexMethodDeclarationCounts
+                            .takeIf { staticReport.dexAnalysisComplete },
+                        dexSimpleMethodCallCounts = staticReport.dexSimpleMethodCallCounts
+                            .takeIf { staticReport.dexAnalysisComplete },
+                        dexAnalysisComplete = staticReport.dexAnalysisComplete
+                    )
+                )
+                evidence += ScanEvidence(
+                    "DROIDWARE68_RESEARCH_FEATURE_COVERAGE",
+                    "Droidware-68 research feature coverage",
+                    "Diagnostic only: ${droidware68Coverage.values.size}/68 fields were extracted from available manifest and DEX sources. " +
+                        "${droidware68Coverage.missingFeatures.size} fields remain unavailable. " +
+                        "The Java-source corpus and reference extractor parity are not installed, so no Droidware-68 model score is produced. " +
+                        "This partial vector is not used to determine the scan verdict.",
+                    EvidenceSeverity.INFO
+                )
+            }
             // The trained model is currently scoped to structurally parsed APK files.
             // ZIP/ELF/unknown inputs are not silently interpreted as APKs.
             val mlStage = ScanStageRunner.execute("ON_DEVICE_MODEL_INFERENCE") {
