@@ -337,6 +337,7 @@ object FormatStaticAnalyzer {
                 EvidenceSeverity.MEDIUM
             )
             categories += "FORMAT_ANOMALY"
+            budget.complete = false
             return
         }
         val buffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
@@ -344,6 +345,7 @@ object FormatStaticAnalyzer {
         val headerSize = buffer.getInt(36)
         val endianTag = buffer.getInt(40)
         if (declaredSize != bytes.size.toLong() || headerSize != 0x70 || endianTag != 0x12345678) {
+            budget.complete = false
             evidence += ScanEvidence(
                 "DEX_HEADER_INCONSISTENT", "DEX header fields are inconsistent",
                 "The DEX file size, header size, or endian tag does not match the bounded entry data.",
