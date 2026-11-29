@@ -47,17 +47,17 @@ class Droidware68FeatureExtractorTest {
         assertTrue(result.complete)
         assertEquals(68, result.values.size)
         assertTrue(result.missingFeatures.isEmpty())
-        assertEquals(2f, result.values["IPCAbuse"])
-        assertEquals(1f, result.values["TotalJavaFile"])
-        assertEquals(1f, result.values["JavaLangReflectMethod"])
-        assertEquals(1f, result.values["WorkManager"])
-        assertEquals(1f, result.values["ReadSms"])
-        assertEquals(1f, result.values["Internet"])
-        assertEquals(0f, result.values["Bluetooth"])
-        assertEquals(4f, result.values["GetConnectionInfoCallCount"])
-        assertEquals(3f, result.values["ConnectOccurrences"])
-        assertEquals(7f, result.values["RegisterListenerCallCount"])
-        assertEquals(2f, result.values["RegisterListenerOccurrences"])
+        assertEquals(2f, result.values["IPCAbuse"] ?: Float.NaN, 0f)
+        assertEquals(1f, result.values["TotalJavaFile"] ?: Float.NaN, 0f)
+        assertEquals(1f, result.values["JavaLangReflectMethod"] ?: Float.NaN, 0f)
+        assertEquals(1f, result.values["WorkManager"] ?: Float.NaN, 0f)
+        assertEquals(1f, result.values["ReadSms"] ?: Float.NaN, 0f)
+        assertEquals(1f, result.values["Internet"] ?: Float.NaN, 0f)
+        assertEquals(0f, result.values["Bluetooth"] ?: Float.NaN, 0f)
+        assertEquals(4f, result.values["GetConnectionInfoCallCount"] ?: Float.NaN, 0f)
+        assertEquals(3f, result.values["ConnectOccurrences"] ?: Float.NaN, 0f)
+        assertEquals(7f, result.values["RegisterListenerCallCount"] ?: Float.NaN, 0f)
+        assertEquals(2f, result.values["RegisterListenerOccurrences"] ?: Float.NaN, 0f)
         assertTrue(result.parityVerified)
         assertTrue(result.modelInputReady)
     }
@@ -111,9 +111,9 @@ class Droidware68FeatureExtractorTest {
 
         val result = Droidware68FeatureExtractor.extract(input)
 
-        assertEquals(0f, result.values["ReadSms"])
-        assertEquals(0f, result.values["Internet"])
-        assertEquals(0f, result.values["Bluetooth"])
+        assertEquals(0f, result.values["ReadSms"] ?: Float.NaN, 0f)
+        assertEquals(0f, result.values["Internet"] ?: Float.NaN, 0f)
+        assertEquals(0f, result.values["Bluetooth"] ?: Float.NaN, 0f)
     }
 
     private fun completeInput(javaFile: File?) = Droidware68ExtractionInput(
