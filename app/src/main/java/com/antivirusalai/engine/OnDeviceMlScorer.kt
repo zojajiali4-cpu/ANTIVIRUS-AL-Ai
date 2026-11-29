@@ -56,9 +56,14 @@ internal data class MlForestModel(
     val trees: List<MlDecisionTree>
 ) {
     fun predict(features: MlFeatureVector): Pair<Float, List<String>> {
+        require(features.featureCount == featureNames.size && features.values.size == featureNames.size) {
+            "MODEL_FEATURE_VECTOR_SIZE_MISMATCH"
+        }
         val vector = FloatArray(featureNames.size) { index ->
-            val value = features.values[featureNames[index]] ?: 0f
-            if (value.isFinite()) value else 0f
+            val name = featureNames[index]
+            val value = features.values[name] ?: throw IllegalArgumentException("MODEL_FEATURE_MISSING")
+            require(value.isFinite()) { "MODEL_FEATURE_VALUE_INVALID" }
+            value
         }
         val usage = IntArray(featureNames.size)
         val score = trees.map { it.predict(vector, usage) }.average().toFloat()
@@ -111,10 +116,10 @@ internal data class MlForestModel(
                     require(split.isFinite() && malwareScore.isFinite() && malwareScore in 0f..1f) {
                         "MODEL_NODE_VALUE_INVALID"
                     }
-                    if (feature < 0) {
+                    if (feature == -1) {
                         require(left == -1 && right == -1) { "MODEL_LEAF_INVALID" }
                     } else {
-                        require(feature < declaredFeatures.size) { "MODEL_FEATURE_INDEX_INVALID" }
+                        require(feature >= 0 && feature < declaredFeatures.size) { "MODEL_FEATURE_INDEX_INVALID" }
                         require(left in 0 until encodedNodes.length() && right in 0 until encodedNodes.length()) {
                             "MODEL_CHILD_INDEX_INVALID"
                         }
@@ -122,6 +127,28 @@ internal data class MlForestModel(
                     nodes += MlTreeNode(feature, split, left, right, malwareScore)
                 }
                 require(nodes.first().featureIndex >= 0 || nodes.size == 1) { "MODEL_ROOT_INVALID" }
+
+                // Exported sklearn trees use forward-only preorder child indexes.
+                // Enforcing one parent per non-root node rejects cycles, shared children,
+                // disconnected nodes and malformed structures before inference.
+                val parentCounts = IntArray(nodes.size)
+                for (nodeIndex in nodes.indices) {
+                    val node = nodes[nodeIndex]
+                    if (node.featureIndex == -1) continue
+                    require(node.left > nodeIndex && node.right > nodeIndex) {
+                        "MODEL_TREE_CHILD_ORDER_INVALID"
+                    }
+                    require(node.left != node.right) { "MODEL_TREE_SHARED_CHILD" }
+                    parentCounts[node.left]++
+                    parentCounts[node.right]++
+                    require(parentCounts[node.left] == 1 && parentCounts[node.right] == 1) {
+                        "MODEL_TREE_SHARED_CHILD"
+                    }
+                }
+                require(parentCounts[0] == 0) { "MODEL_TREE_ROOT_HAS_PARENT" }
+                for (nodeIndex in 1 until nodes.size) {
+                    require(parentCounts[nodeIndex] == 1) { "MODEL_TREE_NODE_UNREACHABLE" }
+                }
                 trees += MlDecisionTree(nodes)
             }
             return MlForestModel(version, threshold, declaredFeatures, trees)
