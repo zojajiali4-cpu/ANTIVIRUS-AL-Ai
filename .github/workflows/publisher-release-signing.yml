@@ -120,7 +120,7 @@ jobs:
       - name: Upload verified publisher-signed AAB
         uses: actions/upload-artifact@v4
         with:
-          name: antivirus-al-ai-v0.3.0-publisher-signed-aab
+          name: antivirus-al-ai-publisher-signed-aab
           path: artifacts/*
           if-no-files-found: error
           retention-days: 14
