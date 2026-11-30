@@ -377,7 +377,7 @@ object FolderScanEngine {
             matchedCountOverride = matchedCount,
             coverageMatrix = coverage.snapshot()
         )
-        val finalProgress = if (report.fullScanCoverage) {
+        val finalProgress = if (report.inventoryComplete) {
             report.discoveredFiles
         } else {
             (report.discoveredFiles - 1).coerceAtLeast(0)
@@ -386,8 +386,11 @@ object FolderScanEngine {
             onProgress(
                 finalProgress,
                 report.discoveredFiles,
-                if (report.fullScanCoverage) "Accessible folder scope completed"
-                else "Accessible folder scope is incomplete; see skipped-file details"
+                when {
+                    !report.inventoryComplete -> "Accessible folder inventory is incomplete; see path details"
+                    report.skippedFiles > 0 -> "Folder inventory completed; some files were skipped and need review"
+                    else -> "Accessible folder scope completed"
+                }
             )
         }
         report
