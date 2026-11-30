@@ -4,9 +4,11 @@ Reviewed: 2026-11-08
 
 ## File coverage limits
 
+Quick scan is a bounded **priority pass**, not a full-storage scan. It visits Downloads, Documents, Bluetooth and Android/media, and prioritizes executable/archive formats before ordinary files. It does not recursively traverse bulk media folders such as DCIM, Pictures, Movies or Music, nor Android/data or Android/obb. Deep scan uses the broader Android-accessible shared-storage scope up to the table limits; OS/provider restrictions still apply.
+
 | Mode | Maximum files | Maximum total data | Per-file maximum |
 |---|---:|---:|---:|
-| Device quick scan | 350 | 1 GiB | 200 MiB |
+| Device quick scan | 1,500 | 512 MiB | 200 MiB |
 | Device deep scan | 100,000 | 25 GiB | 200 MiB |
 | User-selected SAF folder | 100,000 | 25 GiB | 200 MiB |
 
