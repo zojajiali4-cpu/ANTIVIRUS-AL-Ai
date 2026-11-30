@@ -58,11 +58,13 @@ The current scan pipeline isolates optional engines. Failure in one stage (such 
 
 For device and user-selected-folder reports:
 
-- `scanCoveragePercent` is the percentage of known file candidates for which the main scanner completed. It is not a malware-detection rate.
+- `scanCoveragePercent` is the percentage of discovered candidates for which the main scanner completed successfully. It is not a malware-detection rate.
 - `skippedFiles` records candidates that could not be scanned because of access, per-file, aggregate-size, or other scan errors.
-- `unaccountedFiles` is the number of known candidates with neither a completed scan nor an explicit skip disposition.
-- `allDiscoveredFilesAccounted` is true only when every known candidate has a scanned-or-skipped disposition.
-- `fullScanCoverage` is true only when every known candidate was actually scanned, no candidate was skipped, and traversal reported no gaps.
+- `unaccountedFiles` is the number of discovered candidates with neither a completed scan nor an explicit skip disposition.
+- `allDiscoveredFilesAccounted` is true only when every discovered candidate has either a completed scan or an explicit skip disposition.
+- `inventoryComplete` means the accessible inventory was fully enumerated and every discovered candidate has a final disposition; it can be true even when files were skipped.
+- `completionPercent` measures inventory dispositions (scanned or explicitly skipped), not successful scan coverage.
+- `fullScanCoverage` is stricter: every discovered candidate was actually scanned, no candidate was skipped, and traversal reported no gaps. A skipped file therefore prevents a full-coverage result even when inventory completion reaches 100%.
 
 The result preview remains bounded to 60 entries for memory safety; aggregate counters cover the full candidate batch. If traversal is truncated, permission is denied, a provider fails, or a safety cap is reached, the report remains incomplete even if all candidates already enumerated have been processed. Items outside the user-authorized Android scope cannot be enumerated or scanned.
 
