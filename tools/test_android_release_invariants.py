@@ -125,6 +125,8 @@ class AndroidReleaseInvariantTests(unittest.TestCase):
         self.assertIn('!segments[1].equals("media", ignoreCase = true)', policy)
         self.assertIn("Android/data", policy)
         self.assertIn("candidatePath.startsWith(rootPath + File.separator)", policy)
+        self.assertIn("QuarantineVault.restoreTo(context.applicationContext, entry.id, destination)", app_source)
+        self.assertIn('restoreLauncher.launch("restored-" + entry.id.take(8) + ".bin")', app_source)
 
     def test_offline_url_inspection_stays_local_and_visible(self):
         app_source = (ROOT / "app/src/main/java/com/antivirusalai/AntivirusApp.kt").read_text(encoding="utf-8")
