@@ -122,7 +122,7 @@ class AndroidReleaseInvariantTests(unittest.TestCase):
         self.assertIn("showDeleteConfirmation", cleaner)
         self.assertIn("CleanerPolicy.isWithinRoot", cleaner)
         self.assertIn("CleanerPolicy.isProtectedRelativePath", cleaner)
-        self.assertIn("Android/media", policy)
+        self.assertIn('!segments[1].equals("media", ignoreCase = true)', policy)
         self.assertIn("Android/data", policy)
         self.assertIn("candidatePath.startsWith(rootPath + File.separator)", policy)
 
