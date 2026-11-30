@@ -32,7 +32,13 @@ The UI keeps at most 60 result details in memory, prioritizes threat findings wh
 
 The visible protection service watches only selected common shared-storage directories (Download, Downloads, Documents, Bluetooth, DCIM, Pictures, Movies, and Android/media), with a maximum depth of 2 and 96 active FileObserver instances. It does not monitor every directory or every file on the device. File events enter a bounded 64-item queue with one scanner consumer; duplicate paths are coalesced. If the queue is full, the event is explicitly reported as unverified rather than being treated as scanned or clean. Newly installed package events are checked only while the user-enabled foreground service is running and only for APK components Android exposes as readable.
 
-## Static and behavioral analysis boundary\n\nDEX API references and ELF symbol strings are static capability indicators only. They do not prove that code ran. This app does not execute selected APKs in a dynamic sandbox and cannot instrument other apps’ private processes. True behavioral sandboxing requires a separately isolated emulator service.\n\nML feature extraction is available, but inference remains `NOT_CONFIGURED`; no model score is used in verdicts.\n\n## Threat-feed activation state
+## Static and behavioral analysis boundary
+
+DEX API references and ELF symbol strings are static capability indicators only. They do not prove that code ran. This app does not execute selected APKs in a dynamic sandbox and cannot instrument other apps’ private processes. True behavioral sandboxing requires a separately isolated emulator service.
+
+ML feature extraction is available, but inference remains `NOT_CONFIGURED`; no model score is used in verdicts.
+
+## Threat-feed activation state
 
 The Android client is pinned to:
 
