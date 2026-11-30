@@ -194,7 +194,9 @@ object ScanEngine {
                 }
             }
 
-            val hash = Sha256.hex(digest.digest())
+            val hash = digest.digest().joinToString("") { byte ->
+                (byte.toInt() and 0xff).toString(16).padStart(2, '0')
+            }
             val evidence = mutableListOf<ScanEvidence>()
             ScanStageRunner.failureEvidence(contentBundleStage)?.let(evidence::add)
             ScanStageRunner.failureEvidence(nativeInitStage)?.let(evidence::add)
