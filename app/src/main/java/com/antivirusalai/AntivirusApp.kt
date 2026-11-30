@@ -700,8 +700,8 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
                         Text(
                             tr(
                                 fa,
-                                "ANTIVIRUS AL AI  •  نسخه آزمایشی ${BuildConfig.VERSION_NAME}",
-                                "ANTIVIRUS AL AI  •  DEVELOPMENT BUILD ${BuildConfig.VERSION_NAME}"
+                                "ANTIVIRUS AL AI  •  نسخه ${BuildConfig.VERSION_NAME}",
+                                "ANTIVIRUS AL AI  •  VERSION ${BuildConfig.VERSION_NAME}"
                             ),
                             color = TextTertiary,
                             fontSize = 10.sp,
