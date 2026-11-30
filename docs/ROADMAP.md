@@ -31,7 +31,8 @@
 ## Phase 3 — Remediation and monitoring
 - [x] Verify encrypted quarantine copy and source hash before requesting removal.
 - [x] Expose vault list/restore/delete APIs and accurate source-removal result.
-- [ ] Build quarantine-management UI, restore destination flow, and recovery tests on multiple document providers.
+- [x] Add quarantine UI with stored-entry listing, user-selected restore destination, SHA-256 integrity verification, and confirmed deletion.
+- [ ] Expand restore/recovery tests across multiple document providers and supported Android versions.
 - [ ] Add Android uninstall handoff with explicit user confirmation; no silent uninstall.
 - [ ] Design any continuous monitoring only through supported Android APIs, with battery, privacy, and target-market policy review.
 
