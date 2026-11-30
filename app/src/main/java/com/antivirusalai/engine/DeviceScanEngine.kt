@@ -328,7 +328,7 @@ object DeviceScanEngine {
             coverageMatrix = coverage.snapshot()
         )
 
-        val finalProgress = if (report.fullScanCoverage) {
+        val finalProgress = if (report.inventoryComplete) {
             report.discoveredFiles
         } else {
             (report.discoveredFiles - 1).coerceAtLeast(0)
@@ -337,8 +337,11 @@ object DeviceScanEngine {
             onProgress(
                 finalProgress,
                 report.discoveredFiles,
-                if (report.fullScanCoverage) "Accessible scan scope completed"
-                else "Accessible scan scope is incomplete; see skipped-path details"
+                when {
+                    !report.inventoryComplete -> "Accessible scan inventory is incomplete; see path details"
+                    report.skippedFiles > 0 -> "Inventory completed; some files were skipped and need review"
+                    else -> "Accessible scan scope completed"
+                }
             )
         }
         report
