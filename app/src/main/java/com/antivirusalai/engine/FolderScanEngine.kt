@@ -96,13 +96,15 @@ data class FolderScanReport(
     val accountedFiles: Int get() =
         (scannedCount + skippedFiles).coerceAtMost(discoveredFiles)
 
-    /** Completion of the accessible inventory, not the percentage successfully analyzed. */
+    /** Completion of the accessible inventory, separate from successful analysis coverage. */
+    val inventoryComplete: Boolean get() = allDiscoveredFilesAccounted && !truncated
+
     val completionPercent: Int get() =
         if (discoveredFiles == 0) {
-            if (fullScanCoverage) 100 else 0
+            if (inventoryComplete) 100 else 0
         } else {
             val accountedPercent = ((accountedFiles * 100L) / discoveredFiles).toInt().coerceIn(0, 100)
-            if (fullScanCoverage) accountedPercent else accountedPercent.coerceAtMost(99)
+            if (inventoryComplete) 100 else accountedPercent.coerceAtMost(99)
         }
 
     /** Exact known-malware count across all scanner results, not only the UI preview. */
@@ -118,12 +120,11 @@ data class FolderScanReport(
     val allDiscoveredFilesAccounted: Boolean get() = unaccountedFiles == 0
 
     /**
-     * Full scope completion means every Android-accessible path in this scan scope
-     * was enumerated and every discovered file has a final disposition. Skips
-     * remain visible in their own counter and do not hold the progress below 100%.
+     * Full scan coverage is stricter than inventory completion: every discovered file
+     * was actually scanned, none was skipped, and traversal had no gaps.
      */
     val fullScanCoverage: Boolean get() =
-        allDiscoveredFilesAccounted && !truncated
+        inventoryComplete && skippedFiles == 0 && scanCoveragePercent == 100
 }
 
 /**
