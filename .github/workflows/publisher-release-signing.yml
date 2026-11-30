@@ -99,12 +99,18 @@ jobs:
             echo "::error::Publisher certificate fingerprint mismatch. AAB will not be uploaded."
             exit 1
           fi
+          VERSION_NAME="$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n 1)"
+          VERSION_CODE="$(sed -n 's/.*versionCode = \([0-9][0-9]*\).*/\1/p' app/build.gradle.kts | head -n 1)"
+          if [[ -z "$VERSION_NAME" || -z "$VERSION_CODE" ]]; then
+            echo "::error::Could not read app versionName/versionCode from app/build.gradle.kts"
+            exit 1
+          fi
           mkdir -p artifacts
-          cp "$AAB" artifacts/ANTIVIRUS-AL-AI-v0.3.0-publisher-signed.aab
+          cp "$AAB" "artifacts/ANTIVIRUS-AL-AI-v${VERSION_NAME}-publisher-signed.aab"
           {
             echo "app=ANTIVIRUS AL AI"
-            echo "version=0.3.0"
-            echo "version_code=3"
+            echo "version=$VERSION_NAME"
+            echo "version_code=$VERSION_CODE"
             echo "commit=$GITHUB_SHA"
             echo "aab_sha256=$(sha256sum "$AAB" | cut -d ' ' -f 1)"
             echo "publisher_certificate_sha256=$actual"
