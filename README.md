@@ -8,7 +8,7 @@ Privacy-first Android security scanner. Cafe Bazaar release candidate: **0.4.0 (
 
 ## Implemented security layers
 
-- Bounded device scanning: quick scan up to 350 files/1 GiB; deep and user-selected folder scans up to 100,000 files/25 GiB; 200 MiB per file. These are traversal limits, not detection-coverage guarantees. Results disclose skipped files and incomplete coverage.
+- Bounded device scanning: quick scan up to 1,500 priority-selected files/512 MiB; deep and user-selected folder scans up to 100,000 files/25 GiB; 200 MiB per file. These are traversal limits, not detection-coverage guarantees. Results disclose skipped files and incomplete coverage.
 - EICAR harmless antivirus test-string detection for scanner regression checks. EICAR is not live malware and is never described as malware.
 - A native C++ Aho-Corasick multi-pattern matcher is wired into the bounded file-read pass through JNI. It accepts reviewed patterns from a signed, expiring offline content-rule bundle; until a production bundle is published, only the harmless built-in self-test rule is active.
 - Bounded ZIP/APK structure analysis, DEX header validation, selected static API-reference checks, and ELF header/symbol inspection. No archive entry or native library is extracted for execution.
@@ -17,7 +17,8 @@ Privacy-first Android security scanner. Cafe Bazaar release candidate: **0.4.0 (
 - Hash-reputation and content-signature verdicts are separate evidence sources. Optional cloud hash reputation requires explicit confirmation and sends the SHA-256 digest plus a short-lived, server-signed PLUS access token; it does not upload the file or override the local verdict. ML feature extraction is implemented, but model inference is NOT_CONFIGURED until a licensed labelled dataset and independent validation exist.
 - Offline URL structure inspection is available from Security Tools. URLs are not opened, resolved, followed or sent to a server; this heuristic is not a complete phishing detector.
 - WorkManager refresh scheduling for both signed hash intelligence and the optional signed content-rule bundle. Network/battery constraints and Android Doze may delay work; this is not continuous device monitoring.
-- AES-GCM private quarantine vault with verified-copy creation, listing, restore, and removal APIs. Source-removal action is restricted to malware/PUA/suspicious verdicts, requires explicit user confirmation and a verified copy, and can still be refused by Android or the document provider. A full quarantine-management screen remains outstanding.
+- Storage Cleaner: reviews accessible shared storage or a user-selected folder for narrowly classified temporary files, duplicate candidates, large files and review-only items. Deletion is never automatic: the user selects items and confirms each batch. The app-cache action clears only this app's own cache; Android-protected folders and other apps' private data are not included.
+- AES-GCM private quarantine vault with verified-copy creation, listing, restore, and removal APIs. Source-removal action is restricted to malware/PUA/suspicious verdicts, requires explicit user confirmation and a verified copy, and can still be refused by Android or the document provider. The quarantine screen lists stored entries and provides destination-selected restore with SHA-256 integrity verification, plus user-confirmed deletion of the encrypted copy.
 - File contents, filenames and paths are not uploaded by the local scanning path. A separate optional cloud reputation action sends the SHA-256 digest and a short-lived entitlement token after explicit confirmation; ordinary connection metadata such as IP may be processed for rate limiting. The app downloads public signed hash-intelligence and content-rule metadata bundles.
 
 ## Live threat-feed activation
@@ -48,7 +49,8 @@ Android uses SHA-256 entries for local file reputation. It parses network IOCs s
 
 ## Scanning coverage and current detection limits
 
-- Quick device scan: up to 350 files / 1 GiB.
+- Quick device scan: up to 1,500 priority-selected files / 512 MiB. It prioritizes Downloads, Documents, Bluetooth, executable/archive file types and Android/media; it deliberately does not traverse bulk media folders or Android/data/Android/obb.
+- Deep device scan: up to 100,000 files / 25 GiB across the Android-accessible shared-storage scope, subject to provider permissions and traversal limits.
 - Deep device scan and user-selected folder scan: up to 100,000 files / 25 GiB.
 - Maximum individual file size: 200 MiB.
 - Android-protected private app locations remain inaccessible and excluded.

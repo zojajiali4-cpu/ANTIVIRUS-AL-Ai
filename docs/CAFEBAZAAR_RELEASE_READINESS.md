@@ -33,6 +33,8 @@
 - The Worker verifies the subscription token server-side and stores only the purchase token digest.
 - A no-match in the current reputation database is UNKNOWN, never a "clean" verdict.
 - Verify All files access, package-inventory visibility, foreground-service disclosures and limited behavior when permissions are denied against current Android and Cafe Bazaar review rules.
+- Verify Storage Cleaner with All files access granted/denied and the system folder picker. Confirm that no file is selected or deleted automatically, final confirmation is required, canonical paths stay inside the selected storage root, and Android/data, Android/obb and other apps' private data are excluded.
+- Verify quarantine restore with at least two document providers: corrupt/tamper with an encrypted record in an isolated test fixture and confirm that no destination bytes are written before authentication succeeds; verify the restored SHA-256 matches the stored receipt.
 - Publish an accessible Persian privacy policy, support contact, accurate listing text/screenshots and complete the marketplace's age/content and privacy declarations.
 - Do not claim guaranteed removal, full real-time interception, a production ML detector or a production malware signature feed. Those capabilities have not yet been independently validated.
 

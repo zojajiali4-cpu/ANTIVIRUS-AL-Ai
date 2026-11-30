@@ -1,12 +1,14 @@
 # Scanning coverage and known limitations
 
-Reviewed: 2026-11-08
+Reviewed: 2026-11-30
 
 ## File coverage limits
 
+Quick scan is a bounded **priority pass**, not a full-storage scan. It visits Downloads, Documents, Bluetooth and Android/media, and prioritizes executable/archive formats before ordinary files. It does not recursively traverse bulk media folders such as DCIM, Pictures, Movies or Music, nor Android/data or Android/obb. Deep scan uses the broader Android-accessible shared-storage scope up to the table limits; OS/provider restrictions still apply.
+
 | Mode | Maximum files | Maximum total data | Per-file maximum |
 |---|---:|---:|---:|
-| Device quick scan | 350 | 1 GiB | 200 MiB |
+| Device quick scan | 1,500 | 512 MiB | 200 MiB |
 | Device deep scan | 100,000 | 25 GiB | 200 MiB |
 | User-selected SAF folder | 100,000 | 25 GiB | 200 MiB |
 
@@ -30,11 +32,17 @@ The UI keeps at most 60 result details in memory, prioritizes threat findings wh
 
 The visible protection service watches only selected common shared-storage directories (Download, Downloads, Documents, Bluetooth, DCIM, Pictures, Movies, and Android/media), with a maximum depth of 2 and 96 active FileObserver instances. It does not monitor every directory or every file on the device. File events enter a bounded 64-item queue with one scanner consumer; duplicate paths are coalesced. If the queue is full, the event is explicitly reported as unverified rather than being treated as scanned or clean. Newly installed package events are checked only while the user-enabled foreground service is running and only for APK components Android exposes as readable.
 
-## Static and behavioral analysis boundary\n\nDEX API references and ELF symbol strings are static capability indicators only. They do not prove that code ran. This app does not execute selected APKs in a dynamic sandbox and cannot instrument other apps’ private processes. True behavioral sandboxing requires a separately isolated emulator service.\n\nML feature extraction is available, but inference remains `NOT_CONFIGURED`; no model score is used in verdicts.\n\n## Threat-feed activation state
+## Static and behavioral analysis boundary
+
+DEX API references and ELF symbol strings are static capability indicators only. They do not prove that code ran. This app does not execute selected APKs in a dynamic sandbox and cannot instrument other apps’ private processes. True behavioral sandboxing requires a separately isolated emulator service.
+
+ML feature extraction is available, but inference remains `NOT_CONFIGURED`; no model score is used in verdicts.
+
+## Threat-feed activation state
 
 The Android client is pinned to:
 
-`https://raw.githubusercontent.com/karafarin12800-del/ANTIVIRUS-AL-Ai/security-feed/threat-feed/latest.alfeed`
+`https://raw.githubusercontent.com/zojajiali4-cpu/ANTIVIRUS-AL-Ai/security-feed/threat-feed/latest.alfeed`
 
 As of this review, the repository has no `security-feed` branch, so that URL has no published signed feed. The client must report threat intelligence as unavailable until a valid feed is published and installed. An unavailable feed is never equivalent to a clean verdict.
 
@@ -56,11 +64,13 @@ The current scan pipeline isolates optional engines. Failure in one stage (such 
 
 For device and user-selected-folder reports:
 
-- `scanCoveragePercent` is the percentage of known file candidates for which the main scanner completed. It is not a malware-detection rate.
+- `scanCoveragePercent` is the percentage of discovered candidates for which the main scanner completed successfully. It is not a malware-detection rate.
 - `skippedFiles` records candidates that could not be scanned because of access, per-file, aggregate-size, or other scan errors.
-- `unaccountedFiles` is the number of known candidates with neither a completed scan nor an explicit skip disposition.
-- `allDiscoveredFilesAccounted` is true only when every known candidate has a scanned-or-skipped disposition.
-- `fullScanCoverage` is true only when every known candidate was actually scanned, no candidate was skipped, and traversal reported no gaps.
+- `unaccountedFiles` is the number of discovered candidates with neither a completed scan nor an explicit skip disposition.
+- `allDiscoveredFilesAccounted` is true only when every discovered candidate has either a completed scan or an explicit skip disposition.
+- `inventoryComplete` means the accessible inventory was fully enumerated and every discovered candidate has a final disposition; it can be true even when files were skipped.
+- `completionPercent` measures inventory dispositions (scanned or explicitly skipped), not successful scan coverage.
+- `fullScanCoverage` is stricter: every discovered candidate was actually scanned, no candidate was skipped, and traversal reported no gaps. A skipped file therefore prevents a full-coverage result even when inventory completion reaches 100%.
 
 The result preview remains bounded to 60 entries for memory safety; aggregate counters cover the full candidate batch. If traversal is truncated, permission is denied, a provider fails, or a safety cap is reached, the report remains incomplete even if all candidates already enumerated have been processed. Items outside the user-authorized Android scope cannot be enumerated or scanned.
 

@@ -6,9 +6,13 @@ import org.junit.Test
 
 class ScanLimitsTest {
     @Test
-    fun deepDeviceAndFolderScansSupportLibrariesLargerThanSixtyThousandFiles() {
+    fun quickScanUsesBoundedPriorityEnvelopeAndDeepScanKeepsBroadCoverage() {
+        assertTrue(ScanLimits.QUICK_FILE_LIMIT in 1_000..5_000)
+        assertTrue(ScanLimits.QUICK_TOTAL_BYTES <= 1L * 1024L * 1024L * 1024L)
+        assertTrue(ScanLimits.QUICK_FILE_LIMIT < ScanLimits.DEEP_FILE_LIMIT)
+        assertTrue(ScanLimits.QUICK_TOTAL_BYTES < ScanLimits.DEEP_TOTAL_BYTES)
         assertTrue(ScanLimits.DEEP_FILE_LIMIT >= 60_000)
-        assertTrue(ScanLimits.FOLDER_FILE_LIMIT >= 60_000)
+        assertTrue(ScanLimits.DEEP_TOTAL_BYTES >= 20L * 1024L * 1024L * 1024L)
     }
 
     @Test
@@ -16,10 +20,11 @@ class ScanLimitsTest {
         assertTrue(ScanLimits.DEEP_TOTAL_BYTES >= 20L * 1024L * 1024L * 1024L)
         assertTrue(ScanLimits.FOLDER_TOTAL_BYTES >= 20L * 1024L * 1024L * 1024L)
         assertTrue(ScanLimits.DEEP_FILE_LIMIT < Int.MAX_VALUE)
+        assertTrue(ScanLimits.FOLDER_FILE_LIMIT >= 60_000)
     }
 
     @Test
-    fun reportCountersCanRepresentAllScannedFilesWhenOnlyPreviewItemsAreKept() {
+    fun reportCountersRepresentFullScanEvenWhenOnlyPreviewItemsAreKept() {
         val report = FolderScanReport(
             items = emptyList(),
             failures = emptyList(),
@@ -36,5 +41,6 @@ class ScanLimitsTest {
         assertEquals(12, report.suspiciousCount)
         assertEquals(59_000, report.unknownCount)
         assertEquals(1, report.matchedCount)
+        assertTrue(report.fullScanCoverage)
     }
 }

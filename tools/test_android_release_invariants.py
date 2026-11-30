@@ -109,6 +109,56 @@ class AndroidReleaseInvariantTests(unittest.TestCase):
         self.assertTrue((ROOT / "cloud-api/test/worker.test.js").is_file())
 
 
+    def test_storage_cleaner_is_present_and_reachable_from_security_tools(self):
+        app_source = (ROOT / "app/src/main/java/com/antivirusalai/AntivirusApp.kt").read_text(encoding="utf-8")
+        cleaner = (ROOT / "app/src/main/java/com/antivirusalai/CleanerScreen.kt").read_text(encoding="utf-8")
+        policy = (ROOT / "app/src/main/java/com/antivirusalai/CleanerPolicy.kt").read_text(encoding="utf-8")
+
+        self.assertIn('CLEANER("cleaner")', app_source)
+        self.assertIn("MainTab.CLEANER.key -> CleanerScreen(", app_source)
+        self.assertIn("onOpenCleaner = { activeTab = MainTab.CLEANER.key }", app_source)
+        self.assertIn('title = tr(fa, "پاک‌سازی حافظه", "Storage Cleaner")', app_source)
+        self.assertIn("Every deletion is an explicit user choice", cleaner)
+        self.assertIn("showDeleteConfirmation", cleaner)
+        self.assertIn("CleanerPolicy.isWithinRoot", cleaner)
+        self.assertIn("CleanerPolicy.isProtectedRelativePath", cleaner)
+        self.assertIn('!segments[1].equals("media", ignoreCase = true)', policy)
+        self.assertIn("Android/data", policy)
+        self.assertIn("candidatePath.startsWith(rootPath + File.separator)", policy)
+        self.assertIn("QuarantineVault.restoreTo(context.applicationContext, entry.id, destination)", app_source)
+        self.assertIn('restoreLauncher.launch("restored-" + entry.id.take(8) + ".bin")', app_source)
+
+    def test_scanner_uses_bounded_streaming_batch_context_and_exact_coverage(self):
+        scan = (ROOT / "app/src/main/java/com/antivirusalai/engine/ScanEngine.kt").read_text(encoding="utf-8")
+        device = (ROOT / "app/src/main/java/com/antivirusalai/engine/DeviceScanEngine.kt").read_text(encoding="utf-8")
+        folder = (ROOT / "app/src/main/java/com/antivirusalai/engine/FolderScanEngine.kt").read_text(encoding="utf-8")
+        limits = (ROOT / "app/src/main/java/com/antivirusalai/engine/ScanLimits.kt").read_text(encoding="utf-8")
+        self.assertIn("ByteArray(64 * 1024)", scan)
+        self.assertIn("captureByMetadata", scan)
+        self.assertIn("prepareBatchContext", scan)
+        self.assertIn("persistUnknownCase: Boolean = true", scan)
+        self.assertIn("ScanVerdictPolicy.canDeclareNoKnownIndicator", scan)
+        self.assertIn("ScanEngine.prepareBatchContext(context.applicationContext)", device)
+        self.assertIn("batchContext = batchContext", device)
+        self.assertIn("QuickScanPolicy.shouldVisitDirectory", device)
+        self.assertIn("UnknownFileInvestigationStore.recordBatch", device)
+        self.assertIn("ScanCoverageAccumulator", folder)
+        self.assertIn("val inventoryComplete: Boolean", folder)
+        self.assertIn("inventoryComplete && skippedFiles == 0 && scanCoveragePercent == 100", folder)
+        self.assertIn("inventoryComplete", device)
+        self.assertIn("QUICK_FILE_LIMIT = 1_500", limits)
+        self.assertIn("QUICK_TOTAL_BYTES = 512L * 1024L * 1024L", limits)
+
+    def test_signed_feed_clients_use_the_active_repository_origin(self):
+        hash_feed = (ROOT / "app/src/main/java/com/antivirusalai/intel/ThreatFeedRuntime.kt").read_text(encoding="utf-8")
+        content_feed = (ROOT / "app/src/main/java/com/antivirusalai/intel/ContentRuleBundle.kt").read_text(encoding="utf-8")
+        for source in (hash_feed, content_feed):
+            self.assertIn("zojajiali4-cpu/ANTIVIRUS-AL-Ai/security-feed/", source)
+            self.assertNotIn("karafarin12800-del/ANTIVIRUS-AL-Ai/security-feed/", source)
+        coverage = (ROOT / "docs/SCANNING_COVERAGE.md").read_text(encoding="utf-8")
+        self.assertIn("zojajiali4-cpu/ANTIVIRUS-AL-Ai/security-feed/", coverage)
+        self.assertNotIn("karafarin12800-del/ANTIVIRUS-AL-Ai/security-feed/", coverage)
+
     def test_offline_url_inspection_stays_local_and_visible(self):
         app_source = (ROOT / "app/src/main/java/com/antivirusalai/AntivirusApp.kt").read_text(encoding="utf-8")
         analyzer = (ROOT / "app/src/main/java/com/antivirusalai/security/UrlRiskAnalyzer.kt").read_text(encoding="utf-8")
