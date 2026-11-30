@@ -128,6 +128,23 @@ class AndroidReleaseInvariantTests(unittest.TestCase):
         self.assertIn("QuarantineVault.restoreTo(context.applicationContext, entry.id, destination)", app_source)
         self.assertIn('restoreLauncher.launch("restored-" + entry.id.take(8) + ".bin")', app_source)
 
+    def test_scanner_uses_bounded_streaming_batch_context_and_exact_coverage(self):
+        scan = (ROOT / "app/src/main/java/com/antivirusalai/engine/ScanEngine.kt").read_text(encoding="utf-8")
+        device = (ROOT / "app/src/main/java/com/antivirusalai/engine/DeviceScanEngine.kt").read_text(encoding="utf-8")
+        folder = (ROOT / "app/src/main/java/com/antivirusalai/engine/FolderScanEngine.kt").read_text(encoding="utf-8")
+        limits = (ROOT / "app/src/main/java/com/antivirusalai/engine/ScanLimits.kt").read_text(encoding="utf-8")
+        self.assertIn("ByteArray(64 * 1024)", scan)
+        self.assertIn("captureByMetadata", scan)
+        self.assertIn("prepareBatchContext", scan)
+        self.assertIn("persistUnknownCase: Boolean = true", scan)
+        self.assertIn("ScanVerdictPolicy.canDeclareNoKnownIndicator", scan)
+        self.assertIn("ScanBatchContext", device)
+        self.assertIn("QuickScanPolicy.shouldVisitDirectory", device)
+        self.assertIn("UnknownFileInvestigationStore.recordBatch", device)
+        self.assertIn("ScanCoverageAccumulator", folder)
+        self.assertIn("QUICK_FILE_LIMIT = 1_500", limits)
+        self.assertIn("QUICK_TOTAL_BYTES = 512L * 1024L * 1024L", limits)
+
     def test_signed_feed_clients_use_the_active_repository_origin(self):
         hash_feed = (ROOT / "app/src/main/java/com/antivirusalai/intel/ThreatFeedRuntime.kt").read_text(encoding="utf-8")
         content_feed = (ROOT / "app/src/main/java/com/antivirusalai/intel/ContentRuleBundle.kt").read_text(encoding="utf-8")
