@@ -109,6 +109,23 @@ class AndroidReleaseInvariantTests(unittest.TestCase):
         self.assertTrue((ROOT / "cloud-api/test/worker.test.js").is_file())
 
 
+    def test_storage_cleaner_is_present_and_reachable_from_security_tools(self):
+        app_source = (ROOT / "app/src/main/java/com/antivirusalai/AntivirusApp.kt").read_text(encoding="utf-8")
+        cleaner = (ROOT / "app/src/main/java/com/antivirusalai/CleanerScreen.kt").read_text(encoding="utf-8")
+        policy = (ROOT / "app/src/main/java/com/antivirusalai/CleanerPolicy.kt").read_text(encoding="utf-8")
+
+        self.assertIn('CLEANER("cleaner")', app_source)
+        self.assertIn("MainTab.CLEANER.key -> CleanerScreen(", app_source)
+        self.assertIn("onOpenCleaner = { activeTab = MainTab.CLEANER.key }", app_source)
+        self.assertIn('title = tr(fa, "پاک‌سازی حافظه", "Storage Cleaner")', app_source)
+        self.assertIn("Every deletion is an explicit user choice", cleaner)
+        self.assertIn("showDeleteConfirmation", cleaner)
+        self.assertIn("CleanerPolicy.isWithinRoot", cleaner)
+        self.assertIn("CleanerPolicy.isProtectedRelativePath", cleaner)
+        self.assertIn("Android/media", policy)
+        self.assertIn("Android/data", policy)
+        self.assertIn("candidatePath.startsWith(rootPath + File.separator)", policy)
+
     def test_offline_url_inspection_stays_local_and_visible(self):
         app_source = (ROOT / "app/src/main/java/com/antivirusalai/AntivirusApp.kt").read_text(encoding="utf-8")
         analyzer = (ROOT / "app/src/main/java/com/antivirusalai/security/UrlRiskAnalyzer.kt").read_text(encoding="utf-8")
