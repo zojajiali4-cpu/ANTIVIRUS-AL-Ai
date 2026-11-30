@@ -2,7 +2,7 @@
 
 ## Phase 0 — Buildable Android foundation
 - [x] Bilingual Android dashboard and scan centre.
-- [x] Automatic quick/deep shared-storage scan paths with progress and access-limit reporting.
+- [x] Bounded priority quick scan and broader deep shared-storage scan with explicit limits, progress, skip accounting and coverage reporting.
 - [x] Streaming SHA-256 and bounded per-file scan.
 - [x] APK package metadata inspection without loading or executing packages.
 - [x] Evidence-based permission heuristics; no “safe” guarantee.
