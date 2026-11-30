@@ -151,6 +151,9 @@ class AndroidReleaseInvariantTests(unittest.TestCase):
         for source in (hash_feed, content_feed):
             self.assertIn("zojajiali4-cpu/ANTIVIRUS-AL-Ai/security-feed/", source)
             self.assertNotIn("karafarin12800-del/ANTIVIRUS-AL-Ai/security-feed/", source)
+        coverage = (ROOT / "docs/SCANNING_COVERAGE.md").read_text(encoding="utf-8")
+        self.assertIn("zojajiali4-cpu/ANTIVIRUS-AL-Ai/security-feed/", coverage)
+        self.assertNotIn("karafarin12800-del/ANTIVIRUS-AL-Ai/security-feed/", coverage)
 
     def test_offline_url_inspection_stays_local_and_visible(self):
         app_source = (ROOT / "app/src/main/java/com/antivirusalai/AntivirusApp.kt").read_text(encoding="utf-8")
