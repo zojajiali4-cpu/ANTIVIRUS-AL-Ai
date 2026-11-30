@@ -98,8 +98,10 @@ object DeviceScanEngine {
             candidates.putIfAbsent(canonical.path, canonical)
         }
 
-        // Quick and deep scans enumerate the same Android-accessible shared-storage scope.
-        // Files that cannot be analyzed remain in the final count as not-scanned items.
+        // Deep scan traverses the broader Android-accessible shared-storage scope.
+        // Quick scan is a bounded priority pass and visits only directories allowed
+        // by QuickScanPolicy; directories outside that priority scope are not part
+        // of the quick-scan inventory. Every discovered candidate remains accounted.
         val packageDiscovery = addInstalledApplicationPackages(context, candidates, failures, maxFiles)
         discoverySkipped += packageDiscovery.skippedComponents
         if (packageDiscovery.incomplete) traversalLimitReached = true
