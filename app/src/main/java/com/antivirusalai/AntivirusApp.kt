@@ -3165,14 +3165,57 @@ private fun QuarantineVaultScreen(
     onDelete: (String) -> Unit
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val entries = remember(refreshKey) { QuarantineVault.list(context.applicationContext) }
     var pendingDelete by remember { mutableStateOf<VaultEntry?>(null) }
+    var pendingRestore by remember { mutableStateOf<VaultEntry?>(null) }
+    var restoreInProgress by remember { mutableStateOf(false) }
+    var restoreMessage by remember { mutableStateOf<String?>(null) }
+    val restoreLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { destination ->
+        val entry = pendingRestore
+        pendingRestore = null
+        if (destination != null && entry != null && !restoreInProgress) {
+            scope.launch {
+                restoreInProgress = true
+                restoreMessage = null
+                try {
+                    QuarantineVault.restoreTo(context.applicationContext, entry.id, destination)
+                    restoreMessage = tr(
+                        fa,
+                        "بازیابی انجام شد و هش فایل با نسخه قرنطینه تطبیق داشت.",
+                        "Restore completed and the file hash matched the quarantined copy."
+                    )
+                } catch (error: Exception) {
+                    restoreMessage = error.message
+                        ?: tr(fa, "بازیابی فایل انجام نشد.", "The file could not be restored.")
+                } finally {
+                    restoreInProgress = false
+                }
+            }
+        }
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(15.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
             EyebrowLabel(tr(fa, "فضای ایمن", "SECURE STORAGE"))
             Text(tr(fa, "قرنطینه", "Quarantine"), color = TextPrimary, fontSize = 25.sp, fontWeight = FontWeight.Bold)
             Text(tr(fa, "فایل‌های قرنطینه‌شده جدا از فایل‌های اصلی نگهداری می‌شوند.", "Quarantined copies are kept separate from their original files."), color = TextSecondary, fontSize = 11.sp)
+            Text(
+                tr(fa, "بازیابی فقط پس از اعتبارسنجی رمزنگاری و تطبیق SHA-256 انجام می‌شود. برای بازیابی، مقصد را خودت انتخاب می‌کنی.", "Restore first verifies the encrypted record and SHA-256, then lets you choose the destination."),
+                color = TextTertiary,
+                fontSize = 10.sp,
+                lineHeight = 15.sp
+            )
+        }
+
+        restoreMessage?.let { message ->
+            InfoBanner(
+                title = if (restoreInProgress) tr(fa, "در حال بازیابی", "Restoring") else tr(fa, "وضعیت بازیابی", "Restore status"),
+                body = message,
+                warning = !message.contains("SHA-256", ignoreCase = true) && !message.contains("تطبیق", ignoreCase = true)
+            )
         }
 
         Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = SurfaceBase)) {
@@ -3205,8 +3248,33 @@ private fun QuarantineVaultScreen(
                         }
                         Text(tr(fa, "حجم: " + formatBytes(entry.sizeBytes), "Size: " + formatBytes(entry.sizeBytes)), color = TextSecondary, fontSize = 10.sp)
                         Text("SHA-256  " + entry.sha256.take(20) + "…", color = TextTertiary, fontSize = 9.sp)
-                        OutlinedButton(onClick = { pendingDelete = entry }, modifier = Modifier.align(Alignment.End)) {
-                            Text(tr(fa, "حذف نسخه قرنطینه", "Delete quarantined copy"), color = ColorDanger, fontSize = 10.sp)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    pendingRestore = entry
+                                    restoreLauncher.launch("restored-" + entry.id.take(8) + ".bin")
+                                },
+                                enabled = !restoreInProgress,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(
+                                    if (restoreInProgress) tr(fa, "در حال بازیابی…", "Restoring…")
+                                    else tr(fa, "بازیابی", "Restore"),
+                                    color = BrandTeal,
+                                    fontSize = 10.sp
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = { pendingDelete = entry },
+                                enabled = !restoreInProgress,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(tr(fa, "حذف نسخه قرنطینه", "Delete quarantined copy"), color = ColorDanger, fontSize = 10.sp)
+                            }
                         }
                     }
                 }
@@ -4156,7 +4224,7 @@ private fun featureTitle(fa: Boolean, feature: String): String = when (feature) 
 }
 
 private fun featureDescription(fa: Boolean, feature: String): String = when (feature) {
-    "quarantine" -> tr(fa, "با تأیید کاربر، نسخه AES-GCM در فضای خصوصی ذخیره و هش آن بررسی می‌شود؛ سپس حذف فایل مبدأ فقط در صورت اجازه Android یا ارائه‌دهنده فایل درخواست می‌شود. موتور ذخیره‌سازی فهرست، بازیابی و حذف را پشتیبانی می‌کند، اما صفحه مدیریتی کامل قرنطینه هنوز در رابط کاربری تکمیل نشده است.", "After user confirmation, an AES-GCM encrypted copy is stored in private app storage and its hash is verified. Source deletion is requested only if Android or the document provider allows it. The storage engine supports listing, restore and deletion, but a complete quarantine-management screen is not yet available in the UI.")
+    "quarantine" -> tr(fa, "نسخهٔ رمزنگاری‌شدهٔ AES-GCM در فضای خصوصی ذخیره می‌شود. صفحهٔ قرنطینه فهرست، SHA-256، بازیابی پس از بررسی صحت و حذف نسخهٔ ذخیره‌شده با تأیید کاربر را ارائه می‌کند. حذف فایل اصلی فقط در عملیات صریح قرنطینه و در صورت اجازهٔ Android یا ارائه‌دهندهٔ فایل انجام می‌شود.", "AES-GCM encrypted copies are stored in private app storage. The quarantine screen lists entries and hashes, supports integrity-verified restore and user-confirmed deletion. The original source is removed only through the explicit quarantine operation when Android or the document provider permits it.")
     "vulnerability" -> tr(fa, "این ماژول هنوز نتیجه آسیب‌پذیری واقعی تولید نمی‌کند. مرحله بعدی شامل شناسایی SDKها و کتابخانه‌ها و تطبیق آن‌ها با منابع CVE معتبر است.", "This module does not yet produce vulnerability findings. Next steps include SDK and library inventory mapped to trusted CVE sources.")
     "phishing" -> tr(fa, "بررسی ساختاری لینک به‌صورت آفلاین و روی دستگاه انجام می‌شود؛ لینک باز یا به اینترنت ارسال نمی‌شود. این بررسی اعتبار آنلاین دامنه یا محتوای صفحه را نمی‌سنجد و فیشینگ را قطعی تشخیص نمی‌دهد.", "URL structure is inspected offline on-device; the link is not opened or sent online. This does not check live domain reputation or page content and is not a definitive phishing verdict.")
     "network" -> tr(fa, "محافظ شبکه هنوز فعال نیست. پیاده‌سازی آن به طراحی شفاف DNS/VPN محلی و بررسی سیاست‌های Android و فروشگاه مقصد نیاز دارد.", "Network protection is not active. Implementation requires transparent local DNS/VPN design and marketplace policy review.")
