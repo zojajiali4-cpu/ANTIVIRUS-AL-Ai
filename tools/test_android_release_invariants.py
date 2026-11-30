@@ -128,6 +128,13 @@ class AndroidReleaseInvariantTests(unittest.TestCase):
         self.assertIn("QuarantineVault.restoreTo(context.applicationContext, entry.id, destination)", app_source)
         self.assertIn('restoreLauncher.launch("restored-" + entry.id.take(8) + ".bin")', app_source)
 
+    def test_signed_feed_clients_use_the_active_repository_origin(self):
+        hash_feed = (ROOT / "app/src/main/java/com/antivirusalai/intel/ThreatFeedRuntime.kt").read_text(encoding="utf-8")
+        content_feed = (ROOT / "app/src/main/java/com/antivirusalai/intel/ContentRuleBundle.kt").read_text(encoding="utf-8")
+        for source in (hash_feed, content_feed):
+            self.assertIn("zojajiali4-cpu/ANTIVIRUS-AL-Ai/security-feed/", source)
+            self.assertNotIn("karafarin12800-del/ANTIVIRUS-AL-Ai/security-feed/", source)
+
     def test_offline_url_inspection_stays_local_and_visible(self):
         app_source = (ROOT / "app/src/main/java/com/antivirusalai/AntivirusApp.kt").read_text(encoding="utf-8")
         analyzer = (ROOT / "app/src/main/java/com/antivirusalai/security/UrlRiskAnalyzer.kt").read_text(encoding="utf-8")
