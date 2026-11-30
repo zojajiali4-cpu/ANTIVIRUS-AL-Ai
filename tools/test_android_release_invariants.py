@@ -142,6 +142,9 @@ class AndroidReleaseInvariantTests(unittest.TestCase):
         self.assertIn("QuickScanPolicy.shouldVisitDirectory", device)
         self.assertIn("UnknownFileInvestigationStore.recordBatch", device)
         self.assertIn("ScanCoverageAccumulator", folder)
+        self.assertIn("val inventoryComplete: Boolean", folder)
+        self.assertIn("inventoryComplete && skippedFiles == 0 && scanCoveragePercent == 100", folder)
+        self.assertIn("inventoryComplete", device)
         self.assertIn("QUICK_FILE_LIMIT = 1_500", limits)
         self.assertIn("QUICK_TOTAL_BYTES = 512L * 1024L * 1024L", limits)
 
