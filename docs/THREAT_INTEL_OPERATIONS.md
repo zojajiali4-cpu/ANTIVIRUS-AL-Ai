@@ -1,103 +1,57 @@
 # Threat intelligence operations
 
-## Active live threat feed
+## Active signed file-hash feed
 
-The live hash-reputation feed is served at:
+The public feed consumed by Android is:
 
 `https://antivirus-al-ai-api.zojajiali4.workers.dev/v1/threat-feed/latest`
 
-The isolated Cloudflare publisher Worker `antivirus-al-ai-threat-publisher` runs hourly and reads the official TweetFeed JSON API at `https://api.tweetfeed.live/v1/week/sha256`. It imports only valid SHA-256 values carrying an explicit malware/ransomware/trojan/virus/infostealer/backdoor tag. Phishing-only entries and URL/domain/IP rows are excluded from the file-hash scanner feed.
+The API is served by the existing Cloudflare Worker `antivirus-al-ai-api`. It reads the newest unexpired signed snapshot from the D1 table `signed_feeds`. The independent publisher is `antivirus-al-ai-threat-publisher`, bound to the same D1 database and scheduled by Cloudflare Cron every 15 minutes (`*/15 * * * *`).
 
-TweetFeed metadata is released under CC0-1.0. Because its indicators are community-reported and are not independently validated by AL AI, the feed marks them `SUSPICIOUS` with confidence 60; it does not claim that every reported file is confirmed malware and must not automatically quarantine a file solely from this source. The publisher preserves earliest/latest observation timestamps, deduplicates hashes, rejects future/older-than-seven-day observations, and refuses to publish an empty feed or replace the current snapshot when any required daily CSV is unavailable.
+The publisher source is `https://api.tweetfeed.live/v1/week/sha256`. It imports only syntactically valid SHA-256 values carrying an explicit malware-related tag: malware, ransomware, trojan, virus, infostealer, or backdoor. It does not download, execute, or bundle sample files. Hashes are deduplicated and bounded to 16,000 entries. The publisher preserves last-seen expiry, marks the feed truncated when its retention cap is reached, and refuses to replace the current feed with an empty or failed candidate.
 
-Each release is signed with ECDSA P-256 / SHA-256. The private PKCS#8 key is stored only as the publisher Worker's `FEED_SIGNING_KEY_PKCS8_B64` secret. The matching public key is pinned in the Android trust anchor and the API Worker's verifier under key ID `alai-release-2026b`. The app retains the previous key ID for compatibility with existing signed content-rule bundles. D1 table `signed_feeds` stores published versions; the public API reads the latest unexpired row. Feed envelope validity is 48 hours and the publisher refreshes every hour.
+TweetFeed metadata is treated as community OSINT, not as an independently confirmed malware verdict. Every imported hash is classified `SUSPICIOUS` with confidence 60. The app must not automatically quarantine a file solely because it matches this source; it should use the match as an evidence signal and keep the provenance visible.
 
-The feed includes SHA-256 reputation only. Network IOCs are not included and no VPN/DNS/browser traffic blocking is claimed. A non-match remains “no known indicator” only when the feed and all other required scan stages are current and complete.
+The source metadata is distributed under CC0-1.0 according to the publisher's source record. No malware payload bytes are redistributed.
 
+## Signature, trust and storage
 
-## Sources and current ingestion behavior
+- Feed format: `ALAI-THREAT-FEED/2`.
+- Signature: ECDSA P-256 with SHA-256 over the exact UTF-8 payload bytes.
+- Active key ID: `alai-release-2026b`.
+- Android pins the matching X.509 SubjectPublicKeyInfo public key in `ThreatFeedReleaseTrustAnchor`. The private signing key remains a Cloudflare Worker secret and is never packaged in the app or repository.
+- The previous key ID `alai-release-2026` remains in the Android keyring for backward compatibility with older signed content-rule bundles.
+- D1 `signed_feeds` is the source of truth for published v2 feed snapshots. The older `hash_reputation` table is not the v2 signed-feed store.
+- Feed envelope validity is 48 hours; individual hash entries expire no later than their signed entry expiry.
 
-The publisher builds a bounded metadata-only feed from four sources:
+At the 2026-12-05 verification, D1 contained a current, non-truncated snapshot with 105 SHA-256 entries and `source_count=TWEETFEED|105`. The signature was independently verified against the Android-pinned `alai-release-2026b` public key.
 
-- **MalwareBazaar**: authenticated `recent_detections` query over the previous 168 hours. Imports family-labelled SHA-256 file indicators as `MALWARE` with confidence 100.
-- **ThreatFox** (optional credential): authenticated `get_iocs` query over the previous seven days. Imports supported IOC types (`sha256_hash`, `url`, `domain`, `ip`, `ipv4`, and `ip:port`) and linked malware-sample SHA-256 metadata. Non-hash IOCs are classified `SUSPICIOUS`; sample/file hashes are classified `MALWARE`. Provider confidence is retained with a bounded 0–100 value.
-- **URLhaus** (optional credential and separate approval): imports only active/online distribution URLs from its recent file export. These URL indicators receive a one-day per-indicator expiry. A URL reputation indicator is not proof that every later response from that URL is malicious.
-- **Feodo Tracker** (enabled by publisher configuration): imports only online IPv4 command-and-control indicators from its recommended blocklist, with a one-day per-indicator expiry and `SUSPICIOUS` classification.
+## Android consumption and verdict policy
 
-No malware samples or payload bytes are downloaded, executed, or bundled. Only threat metadata is queried. Duplicate indicators are merged by type and normalized value, provenance sources are retained, and the highest classification/confidence is preserved according to publisher rules.
+Android downloads over HTTPS from the exact Cloudflare API host above. Before accepting a feed, it validates the format, key ID, ECDSA signature, expiry, version monotonicity, source counts, indicator ordering, field bounds, and the 4 MiB download limit. The downloader installs a feed only after successful validation.
 
-## What Android currently uses
+The scanner performs exact SHA-256 lookups and rechecks each indicator's own expiry. A missing, invalid, expired, or truncated feed cannot enable a definitive no-known-indicator result. A fresh non-match means only that no matching indicator was found in the declared feed coverage; it is not proof that the file is safe.
 
-Android applies exact SHA-256 reputation matches to local file scans. It verifies the signed feed, key ID, expiry, indicator ordering, provenance counts, truncation marker, and monotonic version before accepting it.
+The Android WorkManager refresh runs independently of the Cloudflare publisher schedule and can also be started manually in the app. A successful cloud publication does not prove that a particular handset has downloaded and accepted that release; the app's local version, count, freshness and error state remain authoritative for that handset.
 
-The client also parses URL, domain, IPv4, and IP:port indicators into a separate network-metadata collection. The current app does **not** yet connect those network indicators to a VPN, DNS resolver, browser protection, socket monitor, or traffic-blocking path. Do not describe those indicators as active network protection until such a separately reviewed feature exists and is tested.
+## Content rules remain a separate channel
 
-A fresh-feed non-match is not proof that a file is safe. An expired, unavailable, invalid, or truncated feed must not produce a green clean verdict.
+The signed content-rule bundle currently uses this separate URL:
 
-## Bounds and expiry
+`https://raw.githubusercontent.com/zojajiali4-cpu/ANTIVIRUS-AL-Ai/security-feed/content-rules/latest.alrules`
 
-- Total maximum: 20,000 retained indicators.
-- Feed maximum: 4 MiB.
-- Per-type limits: 16,000 SHA-256, 2,000 URLs, 1,000 domains, 500 IPv4, 500 IPv4:port.
-- Feed validity: seven days.
-- Current URLhaus and Feodo Tracker per-indicator validity: one day.
-- Every v2 entry includes type, normalized value, family identifier, classification, provenance, confidence, first-seen time, and expiry. Android validates the complete signed row and source counts, but excludes an entry from lookup after its own expiry; an expired short-lived URL/IP IOC does not invalidate the remaining current feed.
-- The signed header records source counts and whether any configured per-type/total cap truncated the candidate.
+The `security-feed` branch and a current signed rule bundle were not verified during this repair. Therefore the live hash feed must not be presented as proof that the native content-rule channel is also current. The content-rule parser now uses the shared pinned keyring so both active and retained legacy key IDs are verified against their own corresponding public keys.
 
-A truncated feed is useful intelligence but has incomplete coverage. The app must expose that state and abstain from a definitive no-match result.
+The native C++ matcher remains a separate analysis layer. URL, domain, IPv4 and IP:port entries in a threat feed are metadata only; they do not enable VPN, DNS, browser, socket-monitoring or network-blocking protection.
 
-## Commercial-use and provider credentials
+## Coverage, expiry and operational limits
 
-Availability of an API endpoint does not itself grant permission for commercial use, caching, redistribution, or inclusion in a paid antivirus product. The repository owner must independently confirm the current terms and required plan/authorization for **each** source before activating it in a commercial release. The workflow approval variables are operator attestations only; they are not provider approval or legal advice.
+- Maximum signed feed size: 4 MiB.
+- Maximum retained indicators: 20,000.
+- Hash feed publisher cap: 16,000 SHA-256 entries.
+- Feed envelope validity: 48 hours.
+- Each entry is independently expired and excluded from lookup after its expiry.
+- Truncated coverage is displayed as incomplete and cannot produce a definitive no-match verdict.
+- No malware samples or payload bytes are sent from the handset to the publisher.
 
-MalwareBazaar/ThreatFox and URLhaus have separate approval gates in the publisher. Feodo Tracker terms must also be checked before commercial redistribution. Its adapter is disabled by default and the publisher now refuses to ingest it unless both `ALAI_ENABLE_FEODO_TRACKER=true` and `ALAI_FEODO_TRACKER_COMMERCIAL_USE_APPROVED=true` are explicitly set. Keep a source disabled if the required permission is uncertain.
-
-## GitHub Actions secrets
-
-| Secret | Purpose |
-|---|---|
-| `MALWAREBAZAAR_AUTH_KEY` | Required MalwareBazaar API credential |
-| `THREATFOX_AUTH_KEY` | Optional ThreatFox API credential |
-| `URLHAUS_AUTH_KEY` | Optional URLhaus export credential |
-| `ALAI_FEED_SIGNING_KEY_PEM` | ECDSA P-256 private signing key matching the Android-pinned public key |
-| `ALAI_ABUSECH_COMMERCIAL_USE_APPROVED` | Operator attestation only after MalwareBazaar/ThreatFox terms are confirmed |
-| `ALAI_URLHAUS_COMMERCIAL_USE_APPROVED` | Separate operator attestation only after URLhaus terms are confirmed |
-| `ALAI_ENABLE_FEODO_TRACKER` | Enables/disables Feodo Tracker ingestion; defaults to disabled when unset |
-| `ALAI_FEODO_TRACKER_COMMERCIAL_USE_APPROVED` | Separate operator attestation only after Feodo Tracker commercial redistribution terms are confirmed |
-
-Never put a private signing key or provider credential in source code, the APK, an issue, a log, or a chat message.
-
-## Publisher workflow
-
-`.github/workflows/publish-threat-feed.yml` supports a manual key-only check and a separate publish operation, and it is scheduled every 12 hours once available on the default branch.
-
-The key-only operation verifies the configured private key matches the public key pinned in Android. It must not contact any provider, generate a feed, or publish a file.
-
-The publish operation:
-1. Fails closed when required credentials or approvals are missing.
-2. Queries only configured provider metadata endpoints.
-3. Normalizes and validates each indicator type.
-4. Deduplicates by type/value and preserves provenance.
-5. Applies per-type and total caps and reports truncation/source coverage.
-6. Creates a monotonically increasing version with seven-day feed expiry and shorter URLhaus/Feodo indicator expiries.
-7. Signs exact canonical UTF-8 bytes using ECDSA P-256 / SHA-256.
-8. Publishes only the signed feed and version marker to the `security-feed` branch.
-
-The live feed is not active until a successful approved publish exists and the Android client has downloaded and accepted it.
-
-## Incident response and key rotation
-
-If a signing key is compromised, stop publishing, rotate under controlled conditions, release an app update containing the new public key, and follow the keyring migration procedure in `THREAT_FEED_FORMAT.md`. Never publish with a key that released clients do not trust. Record each key change and feed-version transition.
-
-## Operational release checklist
-
-- Provider terms and commercial entitlement confirmed separately for every source enabled.
-- Required Actions secrets configured and protected.
-- Key-only workflow succeeds without contacting providers.
-- Publish workflow succeeds and creates a non-empty signed candidate.
-- Feed URL returns HTTP 200 and the Android client accepts the signature.
-- Source counts, truncation state, feed expiry, per-indicator expiry, and monotonic version are sensible.
-- A known hash match is reported as a reputation match; an unknown hash remains a no-match only when coverage is current and not truncated.
-- A stale/unavailable/truncated feed never appears as a clean scan.
-- No file contents or scanned file hashes are uploaded by the Android scanning path.
-- Network indicators are not advertised as active protection until a separate network enforcement feature is implemented and validated.
+Tests for the repair branch have been added but have not been executed. No Android build, CI run, APK, AAB, or store release was started as part of this source repair.
