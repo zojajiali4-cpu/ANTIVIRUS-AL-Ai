@@ -104,6 +104,9 @@ import com.antivirusalai.engine.ScanResult
 import com.antivirusalai.engine.ScanVerdict
 import com.antivirusalai.engine.ScanReportStore
 import com.antivirusalai.remediation.QuarantineVault
+import com.antivirusalai.intel.ContentRuleBundleRuntime
+import com.antivirusalai.intel.ContentRuleBundleState
+import com.antivirusalai.intel.ThreatFeedFreshness
 import com.antivirusalai.intel.ThreatFeedRuntime
 import com.antivirusalai.remediation.VaultEntry
 import kotlinx.coroutines.CancellationException
@@ -1156,6 +1159,32 @@ private fun DashboardScreen(
 ) {
     val context = LocalContext.current
     val currentThreatFeed = ThreatFeedRuntime.currentFeed(context)
+    val threatFeedStatus = ThreatFeedRuntime.status(context)
+    val currentContentRules = ContentRuleBundleRuntime.current(context)
+    val contentRuleState = ContentRuleBundleRuntime.state(context)
+    val feedReady = currentThreatFeed != null &&
+        threatFeedStatus.freshness == ThreatFeedFreshness.UP_TO_DATE
+    val rulesReady = currentContentRules != null &&
+        contentRuleState == ContentRuleBundleState.CURRENT
+    val threatIntelReady = feedReady && rulesReady && currentThreatFeed?.truncated != true
+    val threatIntelLabel = when {
+        threatIntelReady -> tr(fa, "فعال", "Ready")
+        currentThreatFeed?.truncated == true -> tr(fa, "ناقص", "Incomplete")
+        threatFeedStatus.freshness == ThreatFeedFreshness.STALE -> tr(fa, "منقضی", "Stale")
+        !feedReady -> tr(fa, "فید معتبر موجود نیست", "No valid hash feed")
+        else -> tr(fa, "قواعد محتوایی موجود نیست", "Content rules unavailable")
+    }
+    val nowEpochSeconds = System.currentTimeMillis() / 1000L
+    val activeHashCount = currentThreatFeed?.indicators?.values
+        ?.count { it.expiresAtEpochSeconds > nowEpochSeconds } ?: 0
+    val ruleCount = currentContentRules?.rules?.size ?: 0
+    val feedVersion = currentThreatFeed?.version
+    val ruleVersion = currentContentRules?.version
+    val threatIntelDetail = tr(
+        fa,
+        "هش $activeHashCount${feedVersion?.let { " · v$it" } ?: ""} / قواعد $ruleCount${ruleVersion?.let { " · v$it" } ?: ""}",
+        "$activeHashCount active hashes${feedVersion?.let { " · v$it" } ?: ""} / $ruleCount rules${ruleVersion?.let { " · v$it" } ?: ""}"
+    )
     Column(verticalArrangement = Arrangement.spacedBy(23.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(
@@ -1240,13 +1269,9 @@ private fun DashboardScreen(
                     modifier = Modifier.weight(1f),
                     icon = "database",
                     title = tr(fa, "بانک تهدید", "Threat intelligence"),
-                    value = if (currentThreatFeed != null) tr(fa, "متصل", "Connected") else tr(fa, "در انتظار اتصال", "Pending"),
-                    detail = if (currentThreatFeed != null) {
-                        tr(fa, "${currentThreatFeed.indicators.size} شاخص · نسخه ${currentThreatFeed.version}", "${currentThreatFeed.indicators.size} indicators · v${currentThreatFeed.version}")
-                    } else {
-                        tr(fa, "بانک امضاشده هنوز منتشر نشده", "Signed feed has not been published")
-                    },
-                    tint = if (currentThreatFeed != null) ColorSuccess else ColorWarning
+                    value = threatIntelLabel,
+                    detail = threatIntelDetail,
+                    tint = if (threatIntelReady) ColorSuccess else ColorWarning
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
