@@ -3021,6 +3021,9 @@ private fun SecurityToolsScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var currentFeed by remember { mutableStateOf(ThreatFeedRuntime.currentFeed(context)) }
+    var currentFeedStatus by remember { mutableStateOf(ThreatFeedRuntime.status(context)) }
+    var currentContentRules by remember { mutableStateOf(ContentRuleBundleRuntime.current(context)) }
+    var currentContentRuleState by remember { mutableStateOf(ContentRuleBundleRuntime.state(context)) }
     var refreshingFeed by remember { mutableStateOf(false) }
     var feedMessage by remember { mutableStateOf<String?>(null) }
     var feedMessageSuccess by remember { mutableStateOf(false) }
@@ -3052,6 +3055,26 @@ private fun SecurityToolsScreen(
         } else {
             onToggleProtection(true)
         }
+    }
+    val feedIsCurrent = currentFeed != null &&
+        currentFeedStatus.freshness == ThreatFeedFreshness.UP_TO_DATE
+    val contentRulesAreCurrent = currentContentRules != null &&
+        currentContentRuleState == ContentRuleBundleState.CURRENT
+    val threatIntelReady = feedIsCurrent && contentRulesAreCurrent && currentFeed?.truncated != true
+    val nowEpochSeconds = System.currentTimeMillis() / 1000L
+    val activeHashCount = currentFeed?.indicators?.values
+        ?.count { it.expiresAtEpochSeconds > nowEpochSeconds } ?: 0
+    val feedStatusSummary = when {
+        currentFeed?.truncated == true -> tr(fa, "فید محدودشده", "Feed is truncated")
+        feedIsCurrent -> tr(fa, "فید هش معتبر · $activeHashCount هش فعال · نسخه ${currentFeed?.version}", "Valid hash feed · $activeHashCount active hashes · v${currentFeed?.version}")
+        currentFeedStatus.freshness == ThreatFeedFreshness.STALE -> tr(fa, "فید هش منقضی شده", "Hash feed is stale")
+        else -> tr(fa, "فید هش معتبر در دسترس نیست", "No valid hash feed is available")
+    }
+    val contentRuleStatusSummary = when (currentContentRuleState) {
+        ContentRuleBundleState.CURRENT -> tr(fa, "${currentContentRules?.rules?.size ?: 0} قاعده محتوایی · نسخه ${currentContentRules?.version}", "${currentContentRules?.rules?.size ?: 0} content rules · v${currentContentRules?.version}")
+        ContentRuleBundleState.MISSING -> tr(fa, "قواعد امضاشده نصب نیست", "Signed content rules are not installed")
+        ContentRuleBundleState.EXPIRED -> tr(fa, "قواعد امضاشده منقضی است", "Signed content rules have expired")
+        ContentRuleBundleState.INVALID -> tr(fa, "قواعد امضاشده نامعتبر است", "Signed content rules are invalid")
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(17.dp)) {
@@ -3157,12 +3180,16 @@ private fun SecurityToolsScreen(
         Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = SurfaceBase)) {
             Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                    IconArt("database", tint = if (feedForDisplay != null) ColorSuccess else ColorWarning, size = 24.dp)
+                    IconArt("database", tint = if (threatIntelReady) ColorSuccess else ColorWarning, size = 24.dp)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text(tr(fa, "بانک اطلاعات تهدید", "Threat intelligence database"), color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                         Text(
-                            if (feedForDisplay != null) tr(fa, "${feedForDisplay.indicators.size} شاخص معتبر · نسخه ${feedForDisplay.version}", "${feedForDisplay.indicators.size} verified indicators · v${feedForDisplay.version}")
-                            else tr(fa, "هنوز بانک امضاشده معتبری روی دستگاه نیست", "No verified signed feed is installed yet"),
+                            feedStatusSummary,
+                            color = TextSecondary,
+                            fontSize = 10.sp
+                        )
+                        Text(
+                            contentRuleStatusSummary,
                             color = TextSecondary,
                             fontSize = 10.sp
                         )
@@ -3182,11 +3209,45 @@ private fun SecurityToolsScreen(
                             feedMessage = null
                             feedMessageSuccess = false
                             try {
-                                currentFeed = ThreatFeedRuntime.refresh(context)
-                                feedMessage = tr(fa, "بانک تهدید با موفقیت تأیید و به‌روزرسانی شد.", "Threat intelligence was verified and updated.")
-                                feedMessageSuccess = true
-                            } catch (error: Exception) {
-                                feedMessage = error.message ?: tr(fa, "به‌روزرسانی بانک انجام نشد.", "Threat feed refresh failed.")
+                                val feedAttempt = try {
+                                    Result.success(ThreatFeedRuntime.refresh(context))
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (error: Exception) {
+                                    Result.failure(error)
+                                }
+                                val rulesAttempt = try {
+                                    Result.success(ContentRuleBundleRuntime.refresh(context))
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (error: Exception) {
+                                    Result.failure(error)
+                                }
+
+                                currentFeed = ThreatFeedRuntime.currentFeed(context)
+                                currentFeedStatus = ThreatFeedRuntime.status(context)
+                                currentContentRules = ContentRuleBundleRuntime.current(context)
+                                currentContentRuleState = ContentRuleBundleRuntime.state(context)
+
+                                val failedUpdates = listOfNotNull(
+                                    feedAttempt.exceptionOrNull()?.message,
+                                    rulesAttempt.exceptionOrNull()?.message
+                                )
+                                when {
+                                    feedAttempt.isSuccess && rulesAttempt.isSuccess -> {
+                                        feedMessage = tr(fa, "فید هش و قواعد محتوایی هر دو تأیید و به‌روزرسانی شدند.", "Both the hash feed and content rules were verified and updated.")
+                                        feedMessageSuccess = true
+                                    }
+                                    feedAttempt.isSuccess || rulesAttempt.isSuccess -> {
+                                        feedMessage = tr(fa, "به‌روزرسانی ناقص بود؛ وضعیت هر دو بانک جداگانه نمایش داده شده است.", "Update was partial; the status of both intelligence stores is shown separately.")
+                                        feedMessageSuccess = false
+                                    }
+                                    else -> {
+                                        feedMessage = failedUpdates.joinToString(" · ").take(240)
+                                            .ifBlank { tr(fa, "به‌روزرسانی بانک‌ها انجام نشد.", "Threat intelligence update failed.") }
+                                        feedMessageSuccess = false
+                                    }
+                                }
                             } finally {
                                 refreshingFeed = false
                             }
@@ -3194,7 +3255,7 @@ private fun SecurityToolsScreen(
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(if (refreshingFeed) tr(fa, "در حال دریافت و بررسی…", "Downloading and verifying…") else tr(fa, "به‌روزرسانی بانک تهدید", "Update threat database"))
+                    Text(if (refreshingFeed) tr(fa, "در حال دریافت و بررسی…", "Downloading and verifying…") else tr(fa, "به‌روزرسانی بانک تهدید و قواعد", "Update threat feed and rules"))
                 }
                 feedMessage?.let {
                     Text(it, color = if (feedMessageSuccess) ColorSuccess else ColorWarning, fontSize = 10.sp, lineHeight = 15.sp)
