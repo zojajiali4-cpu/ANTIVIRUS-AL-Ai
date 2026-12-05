@@ -18,6 +18,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -28,6 +31,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -151,6 +155,23 @@ fun CleanerScreen(fa: Boolean, onBack: () -> Unit) {
     var globalCacheClearPending by remember { mutableStateOf(false) }
     var globalCacheBytesBefore by remember { mutableStateOf<Long?>(null) }
     var globalCacheBytesCleared by remember { mutableStateOf<Long?>(null) }
+    var appCacheConsent by remember {
+        mutableStateOf(
+            context.getSharedPreferences("alai-privacy-consent", Context.MODE_PRIVATE)
+                .getBoolean("per_app_cache_inventory_consent", false)
+        )
+    }
+    var showAppCacheConsent by remember { mutableStateOf(false) }
+    var hasUsageStatsAccess by remember { mutableStateOf(InstalledAppCacheInventory.hasUsageAccess(context)) }
+    var appCacheEntries by remember { mutableStateOf<List<InstalledAppCacheEntry>>(emptyList()) }
+    var appCacheSelectedPackages by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var appCacheSearch by remember { mutableStateOf("") }
+    var appCacheLoading by remember { mutableStateOf(false) }
+    var appCacheMessage by remember { mutableStateOf<String?>(null) }
+    var appCacheQueue by remember { mutableStateOf<List<String>>(emptyList()) }
+    var appCacheQueuePosition by remember { mutableStateOf(0) }
+    var activeCachePackage by remember { mutableStateOf<String?>(null) }
+    var cacheBytesBeforeSettings by remember { mutableStateOf<Long?>(null) }
 
     val globalCacheClearLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -198,6 +219,97 @@ fun CleanerScreen(fa: Boolean, onBack: () -> Unit) {
                     "Access was not granted. You can still choose an individual folder.")
             }
         }
+    }
+
+    suspend fun refreshPerAppCacheInventory() {
+        appCacheLoading = true
+        appCacheMessage = null
+        try {
+            appCacheEntries = InstalledAppCacheInventory.load(context.applicationContext)
+            appCacheSelectedPackages = appCacheSelectedPackages.intersect(
+                appCacheEntries.map { it.packageName }.toSet()
+            )
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            appCacheMessage = when (error.message) {
+                "USAGE_ACCESS_NOT_GRANTED" -> cleanerTr(fa, "دسترسی آمار مصرف برنامه‌ها فعال نیست.", "Usage access is not enabled.")
+                else -> error.message ?: cleanerTr(fa, "فهرست حجم کش برنامه‌ها خوانده نشد.", "Could not read installed-app cache statistics.")
+            }
+        } finally {
+            appCacheLoading = false
+        }
+    }
+
+    val usageAccessLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        hasUsageStatsAccess = InstalledAppCacheInventory.hasUsageAccess(context)
+        if (hasUsageStatsAccess && appCacheConsent) {
+            scope.launch { refreshPerAppCacheInventory() }
+        } else if (!hasUsageStatsAccess) {
+            appCacheMessage = cleanerTr(fa, "دسترسی Usage Access فعال نشد؛ اندازه کش برنامه‌ها قابل خواندن نیست.",
+                "Usage Access was not enabled; per-app cache sizes cannot be read.")
+        }
+    }
+
+    val perAppSettingsLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        val packageName = activeCachePackage
+        activeCachePackage = null
+        if (packageName != null) {
+            scope.launch {
+                val before = cacheBytesBeforeSettings
+                refreshPerAppCacheInventory()
+                val after = appCacheEntries.firstOrNull { it.packageName == packageName }?.cacheBytes
+                appCacheQueuePosition = (appCacheQueuePosition + 1).coerceAtMost(appCacheQueue.size)
+                appCacheMessage = when {
+                    before != null && after != null && after < before -> cleanerTr(
+                        fa,
+                        "آمار Android کاهش تقریبی " + formatCleanerBytes(before - after) + " در کش این برنامه را نشان می‌دهد؛ این فقط اندازه‌گیری است.",
+                        "Android's statistics show an estimated " + formatCleanerBytes(before - after) + " cache decrease; this is only a measurement."
+                    )
+                    before != null && after != null -> cleanerTr(
+                        fa,
+                        "کاهش حجم کش این برنامه در آمار Android تأیید نشد؛ ممکن است کش پاک نشده یا دوباره ساخته شده باشد.",
+                        "Android did not confirm a cache-size reduction; the cache may not have been cleared or may have been recreated."
+                    )
+                    else -> cleanerTr(fa, "حجم جدید کش قابل اندازه‌گیری نبود.", "The updated cache size could not be measured.")
+                }
+            }
+        }
+    }
+
+    fun openPerAppCacheSettings(packageName: String) {
+        cacheBytesBeforeSettings = appCacheEntries.firstOrNull { it.packageName == packageName }?.cacheBytes
+        activeCachePackage = packageName
+        val intent = Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.parse("package:" + packageName)
+        )
+        runCatching { perAppSettingsLauncher.launch(intent) }.onFailure {
+            activeCachePackage = null
+            appCacheMessage = it.message ?: cleanerTr(fa, "صفحه اطلاعات این برنامه باز نشد.", "Could not open this app's information page.")
+        }
+    }
+
+    fun startSelectedCacheQueue() {
+        val queue = appCacheEntries
+            .filter { appCacheSelectedPackages.contains(it.packageName) }
+            .map { it.packageName }
+        if (queue.isEmpty()) {
+            appCacheMessage = cleanerTr(fa, "ابتدا حداقل یک برنامه را انتخاب کن.", "Select at least one app first.")
+            return
+        }
+        appCacheQueue = queue
+        appCacheQueuePosition = 0
+        appCacheMessage = cleanerTr(
+            fa,
+            "در صفحه اطلاعات هر برنامه وارد Storage شو و فقط Clear cache را بزن؛ Clear data را انتخاب نکن.",
+            "In each app's App Info screen, open Storage and tap Clear cache only; do not choose Clear data."
+        )
+        openPerAppCacheSettings(queue.first())
     }
 
     val folderPicker = rememberLauncherForActivityResult(
