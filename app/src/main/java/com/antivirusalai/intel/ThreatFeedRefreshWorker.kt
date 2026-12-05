@@ -106,8 +106,8 @@ class ThreatFeedRefreshWorker(
 }
 
 object ThreatFeedScheduler {
-    private const val PERIODIC_NAME = "alai-signed-feed-periodic-refresh"
-    private const val FIRST_RUN_NAME = "alai-signed-feed-first-refresh"
+    const val PERIODIC_WORK_NAME = "alai-signed-feed-periodic-refresh"
+    const val FIRST_RUN_WORK_NAME = "alai-signed-feed-first-refresh"
 
     fun schedule(context: Context) {
         val constraints = Constraints.Builder()
@@ -135,12 +135,12 @@ object ThreatFeedScheduler {
             .build()
 
         WorkManager.getInstance(context.applicationContext).enqueueUniquePeriodicWork(
-            PERIODIC_NAME,
+            PERIODIC_WORK_NAME,
             ExistingPeriodicWorkPolicy.KEEP,
             periodic
         )
         WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
-            FIRST_RUN_NAME,
+            FIRST_RUN_WORK_NAME,
             ExistingWorkPolicy.KEEP,
             firstRun
         )
