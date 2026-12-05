@@ -19,7 +19,7 @@ data class ThreatFeedStatus(val freshness: ThreatFeedFreshness, val detailCode: 
 object ThreatFeedRuntime {
     const val RELEASE_KEY_ID = ThreatFeedReleaseTrustAnchor.KEY_ID
     const val FEED_URL =
-        "https://antivirus-al-ai-threat-feed.zojajiali4.workers.dev/v1/threat-feed/latest"
+        "https://antivirus-al-ai-api.zojajiali4.workers.dev/v1/threat-feed/latest"
 
     private val hashPattern = Regex("[0-9a-fA-F]{64}")
     private val cacheLock = Any()
@@ -137,7 +137,7 @@ object ThreatFeedRuntime {
     suspend fun refresh(context: Context): SignedThreatFeed = withContext(Dispatchers.IO) {
         val url = URL(FEED_URL)
         require(url.protocol.equals("https", ignoreCase = true))
-        require(url.host.equals("antivirus-al-ai-threat-feed.zojajiali4.workers.dev", ignoreCase = true))
+        require(url.host.equals("antivirus-al-ai-api.zojajiali4.workers.dev", ignoreCase = true))
 
         val connection = (url.openConnection() as HttpsURLConnection).apply {
             requestMethod = "GET"
