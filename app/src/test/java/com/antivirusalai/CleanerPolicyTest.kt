@@ -44,6 +44,14 @@ class CleanerPolicyTest {
     }
 
     @Test
+    fun deletionRequiresTheReviewedFileSnapshotToRemainUnchanged() {
+        assertTrue(CleanerPolicy.isUnchangedSnapshot(128L, 128L, 1_000L, 1_000L))
+        assertTrue(CleanerPolicy.isUnchangedSnapshot(128L, 128L, 0L, 0L))
+        assertFalse(CleanerPolicy.isUnchangedSnapshot(128L, 129L, 1_000L, 1_000L))
+        assertFalse(CleanerPolicy.isUnchangedSnapshot(128L, 128L, 1_000L, 1_001L))
+    }
+
+    @Test
     fun byteTotalsSaturateInsteadOfOverflowing() {
         assertEquals(Long.MAX_VALUE, CleanerPolicy.saturatedAdd(Long.MAX_VALUE - 2, 10))
         assertEquals(17L, CleanerPolicy.saturatedAdd(10L, 7L))

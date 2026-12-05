@@ -79,11 +79,20 @@ data class FolderScanReport(
 ) {
     val scannedCount: Int get() = scannedCountOverride ?: items.size
     val suspiciousCount: Int get() = suspiciousCountOverride ?: items.count { it.result.verdict in setOf(ScanVerdict.KNOWN_MALWARE, ScanVerdict.POTENTIALLY_UNWANTED, ScanVerdict.SUSPICIOUS) }
+    /** Verdicts that remain uncertain after an attempted security analysis. */
     val unknownCount: Int get() = unknownCountOverride ?: items.count {
         it.result.verdict == ScanVerdict.UNKNOWN_APK ||
-            it.result.verdict == ScanVerdict.UNSUPPORTED_FILE ||
             it.result.verdict == ScanVerdict.INCOMPLETE_THREAT_INTELLIGENCE
     }
+
+    /** Files whose format has no supported analyzer; these are not malware detections. */
+    val unsupportedCount: Int get() =
+        coverageMatrix.filter { it.verdict == ScanVerdict.UNSUPPORTED_FILE }.sumOf { it.count }
+            .takeIf { coverageMatrix.isNotEmpty() }
+            ?: items.count { it.result.verdict == ScanVerdict.UNSUPPORTED_FILE }
+
+    /** All scanned files without a definitive no-known-indicator result. */
+    val unclassifiedCount: Int get() = unknownCount + unsupportedCount
     val matchedCount: Int get() = matchedCountOverride ?: items.count { it.result.verdict == ScanVerdict.TEST_MARKER_MATCH }
 
     /** Actual analysis ratio; files skipped by the engine remain visible in this value. */
@@ -323,8 +332,8 @@ object FolderScanEngine {
                     ScanVerdict.POTENTIALLY_UNWANTED,
                     ScanVerdict.SUSPICIOUS -> suspiciousCount++
                     ScanVerdict.UNKNOWN_APK,
-                    ScanVerdict.UNSUPPORTED_FILE,
                     ScanVerdict.INCOMPLETE_THREAT_INTELLIGENCE -> unknownCount++
+                    ScanVerdict.UNSUPPORTED_FILE -> Unit
                     ScanVerdict.TEST_MARKER_MATCH -> matchedCount++
                     ScanVerdict.NO_KNOWN_INDICATOR -> Unit
                 }

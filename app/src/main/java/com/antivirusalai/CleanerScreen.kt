@@ -96,7 +96,8 @@ private data class CleanerItem(
     val size: Long,
     val reasons: Set<CleanerReason>,
     val filePath: String? = null,
-    val uri: Uri? = null
+    val uri: Uri? = null,
+    val lastModifiedMillis: Long = 0L
 )
 
 private data class CleanerScannableFile(
@@ -105,7 +106,8 @@ private data class CleanerScannableFile(
     val location: String,
     val size: Long,
     val file: File? = null,
-    val uri: Uri? = null
+    val uri: Uri? = null,
+    val lastModifiedMillis: Long = 0L
 )
 
 private data class CleanerHashResult(
@@ -627,10 +629,9 @@ fun CleanerScreen(fa: Boolean, onBack: () -> Unit) {
                                 chosen.map { item ->
                                     val deleted = when {
                                         item.filePath != null && roots.isNotEmpty() ->
-                                            deleteSharedStorageFile(context, item.filePath, roots)
+                                            deleteSharedStorageFile(context, item, roots)
                                         item.uri != null ->
-                                            runCatching { DocumentFile.fromSingleUri(context, item.uri)?.delete() == true }
-                                                .getOrDefault(false)
+                                            deleteSelectedTreeFile(context, item)
                                         else -> false
                                     }
                                     item.id to deleted
@@ -810,7 +811,8 @@ private suspend fun scanSharedStorage(context: Context): CleanerScanResult {
                             name = canonicalChild.name,
                             location = relativePathForDisplay(root, canonicalChild),
                             size = canonicalChild.length().coerceAtLeast(0L),
-                            file = canonicalChild
+                            file = canonicalChild,
+                            lastModifiedMillis = canonicalChild.lastModified().coerceAtLeast(0L)
                         )
                     )
                     if (files.size >= CLEANER_MAX_FILES) {
@@ -878,7 +880,8 @@ private suspend fun scanSelectedTree(context: Context, rootUri: Uri): CleanerSca
                         name = name,
                         location = child.uri.lastPathSegment ?: name,
                         size = size,
-                        uri = child.uri
+                        uri = child.uri,
+                        lastModifiedMillis = runCatching { child.lastModified() }.getOrDefault(0L).coerceAtLeast(0L)
                     )
                 )
                 if (files.size >= CLEANER_MAX_FILES) {
@@ -913,7 +916,8 @@ private suspend fun analyzeCleanerFiles(
                 size = file.size,
                 reasons = setOf(reason),
                 filePath = file.file?.path,
-                uri = file.uri
+                uri = file.uri,
+                lastModifiedMillis = file.lastModifiedMillis
             )
         }
     }
@@ -1050,15 +1054,39 @@ private fun findCleanerStorageRoots(context: Context): List<File> {
     return roots.values.toList()
 }
 
-private fun deleteSharedStorageFile(context: Context, path: String, roots: List<File>): Boolean {
+private fun deleteSharedStorageFile(context: Context, item: CleanerItem, roots: List<File>): Boolean {
     if (!hasCleanerBroadAccess(context)) return false
+    val path = item.filePath ?: return false
     val candidate = runCatching { File(path).canonicalFile }.getOrNull() ?: return false
     val allowedRoot = roots.firstOrNull { CleanerPolicy.isWithinRoot(candidate, it) } ?: return false
     val relative = runCatching { candidate.relativeTo(allowedRoot).invariantSeparatorsPath }.getOrNull()
         ?: return false
     if (CleanerPolicy.isProtectedRelativePath(relative)) return false
     if (!candidate.exists() || !candidate.isFile || !candidate.canWrite()) return false
+    if (!CleanerPolicy.isUnchangedSnapshot(
+            item.size,
+            candidate.length(),
+            item.lastModifiedMillis,
+            candidate.lastModified()
+        )
+    ) return false
     return runCatching { candidate.delete() }.getOrDefault(false)
+}
+
+private fun deleteSelectedTreeFile(context: Context, item: CleanerItem): Boolean {
+    val uri = item.uri ?: return false
+    val document = DocumentFile.fromSingleUri(context, uri) ?: return false
+    if (!runCatching { document.exists() && document.isFile }.getOrDefault(false)) return false
+    val currentSize = runCatching { document.length() }.getOrDefault(-1L)
+    val currentModified = runCatching { document.lastModified() }.getOrDefault(0L)
+    if (!CleanerPolicy.isUnchangedSnapshot(
+            item.size,
+            currentSize,
+            item.lastModifiedMillis,
+            currentModified
+        )
+    ) return false
+    return runCatching { document.delete() }.getOrDefault(false)
 }
 
 private fun relativePathForDisplay(root: File, file: File): String =

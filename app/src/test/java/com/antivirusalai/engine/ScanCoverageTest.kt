@@ -100,6 +100,45 @@ class ScanCoverageTest {
     }
 
     @Test
+    fun unsupportedFormatsAreSeparatedFromUncertainSecurityVerdicts() {
+        val report = FolderScanReport(
+            items = emptyList(),
+            failures = emptyList(),
+            discoveredFiles = 100,
+            skippedFiles = 0,
+            truncated = false,
+            scannedCountOverride = 100,
+            unknownCountOverride = 0,
+            coverageMatrix = listOf(
+                ScanCoverageCell("application/octet-stream", ScanVerdict.UNSUPPORTED_FILE, 96),
+                ScanCoverageCell("APK", ScanVerdict.NO_KNOWN_INDICATOR, 4)
+            )
+        )
+        assertEquals(0, report.unknownCount)
+        assertEquals(96, report.unsupportedCount)
+        assertEquals(96, report.unclassifiedCount)
+    }
+
+    @Test
+    fun incompleteIntelligenceRemainsUncertainAndCannotBeHiddenAsUnsupported() {
+        val report = FolderScanReport(
+            items = emptyList(),
+            failures = emptyList(),
+            discoveredFiles = 1,
+            skippedFiles = 0,
+            truncated = false,
+            scannedCountOverride = 1,
+            unknownCountOverride = 1,
+            coverageMatrix = listOf(
+                ScanCoverageCell("APK", ScanVerdict.INCOMPLETE_THREAT_INTELLIGENCE, 1)
+            )
+        )
+        assertEquals(1, report.unknownCount)
+        assertEquals(0, report.unsupportedCount)
+        assertEquals(1, report.unclassifiedCount)
+    }
+
+    @Test
     fun emptySuccessfulScopeHasFullCoverageButUnavailableScopeDoesNot() {
         val empty = FolderScanReport(emptyList(), emptyList(), 0, 0, false)
         val unavailable = FolderScanReport(

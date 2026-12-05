@@ -43,6 +43,39 @@ class QuickScanPolicyTest {
     }
 
     @Test
+    fun quickScanDetectsExecutablePayloadsEvenWhenTheirExtensionIsDisguised() {
+        val renamedElf = File.createTempFile("payload", ".jpg")
+        val extensionlessDex = File.createTempFile("payload", ".data")
+        try {
+            renamedElf.writeBytes(byteArrayOf(
+                0x7f.toByte(), 'E'.code.toByte(), 'L'.code.toByte(), 'F'.code.toByte()
+            ))
+            extensionlessDex.writeBytes(byteArrayOf(
+                'd'.code.toByte(), 'e'.code.toByte(), 'x'.code.toByte(), 0x0a.toByte(),
+                '0'.code.toByte(), '3'.code.toByte()
+            ))
+            assertTrue(QuickScanPolicy.isSecurityRelevantFile(renamedElf))
+            assertTrue(QuickScanPolicy.isSecurityRelevantFile(extensionlessDex))
+        } finally {
+            renamedElf.delete()
+            extensionlessDex.delete()
+        }
+    }
+
+    @Test
+    fun ordinaryMediaWithMediaMagicIsNotSelectedForQuickScan() {
+        val jpeg = File.createTempFile("photo", ".jpg")
+        try {
+            jpeg.writeBytes(byteArrayOf(
+                0xff.toByte(), 0xd8.toByte(), 0xff.toByte(), 0xe0.toByte()
+            ))
+            assertFalse(QuickScanPolicy.isSecurityRelevantFile(jpeg))
+        } finally {
+            jpeg.delete()
+        }
+    }
+
+    @Test
     fun executableAndArchiveFilesArePrioritizedBeforeOrdinaryFiles() {
         val apk = File(root, "Download/update.apk")
         val document = File(root, "Download/notes.pdf")

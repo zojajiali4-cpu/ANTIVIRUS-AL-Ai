@@ -267,8 +267,8 @@ object DeviceScanEngine {
                         ScanVerdict.POTENTIALLY_UNWANTED,
                         ScanVerdict.SUSPICIOUS -> suspiciousCount++
                         ScanVerdict.UNKNOWN_APK,
-                        ScanVerdict.UNSUPPORTED_FILE,
                         ScanVerdict.INCOMPLETE_THREAT_INTELLIGENCE -> unknownCount++
+                        ScanVerdict.UNSUPPORTED_FILE -> Unit
                         ScanVerdict.TEST_MARKER_MATCH -> matchedCount++
                         ScanVerdict.NO_KNOWN_INDICATOR -> Unit
                     }

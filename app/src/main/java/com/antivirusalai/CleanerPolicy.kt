@@ -51,6 +51,17 @@ internal object CleanerPolicy {
         return candidatePath == rootPath || candidatePath.startsWith(rootPath + File.separator)
     }
 
+    /** Reject deletion when a candidate changed after the review scan. */
+    fun isUnchangedSnapshot(
+        expectedSize: Long,
+        currentSize: Long,
+        expectedModifiedMillis: Long,
+        currentModifiedMillis: Long
+    ): Boolean =
+        expectedSize >= 0L &&
+            currentSize == expectedSize &&
+            (expectedModifiedMillis <= 0L || currentModifiedMillis == expectedModifiedMillis)
+
     fun saturatedAdd(total: Long, value: Long): Long =
         if (value > 0L && total > Long.MAX_VALUE - value) Long.MAX_VALUE
         else total + value

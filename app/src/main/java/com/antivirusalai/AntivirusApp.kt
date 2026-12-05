@@ -2069,8 +2069,8 @@ private fun HomeSafetyStatusCard(
         it.result.verdict == ScanVerdict.POTENTIALLY_UNWANTED ||
             it.result.verdict == ScanVerdict.SUSPICIOUS
     } == true
-    val hasUnknown = (report?.unknownCount ?: 0) > 0
-    // Unknown, skipped work, or an unavailable signed threat feed must never be shown as clean.
+    val hasUnknown = (report?.unclassifiedCount ?: 0) > 0
+    // Unsupported formats and uncertain verdicts require review; neither is a clean verdict.
     val hasIncompleteResults = hasUnknown ||
         report?.failures?.isNotEmpty() == true ||
         report?.truncated == true ||
@@ -2136,8 +2136,8 @@ private fun HomeSafetyStatusCard(
                         report == null -> tr(fa, "برای بررسی فایل‌های قابل‌دسترسی اسکن را شروع کن", "Start a scan to inspect accessible files")
                         else -> tr(
                             fa,
-                            "${report.scannedCount} مورد بررسی • ${report.suspiciousCount} مشکوک • ${report.unknownCount} نامشخص",
-                            "${report.scannedCount} scanned • ${report.suspiciousCount} suspicious • ${report.unknownCount} unknown"
+                            "${report.scannedCount} مورد بررسی • ${report.suspiciousCount} مشکوک • ${if (report.unclassifiedCount > 0) "نیازمند بازبینی" else if (report.skippedFiles > 0) "برخی فایل‌ها بررسی نشد" else "محدوده بررسی‌شده"}",
+                            "${report.scannedCount} scanned • ${report.suspiciousCount} suspicious • ${if (report.unclassifiedCount > 0) "review needed" else if (report.skippedFiles > 0) "some files not analyzed" else "scope checked"}"
                         )
                     },
                     color = TextSecondary,
@@ -2494,7 +2494,7 @@ private fun BatchScanSummaryCard(
     val incompleteCoverage = !report.fullScanCoverage ||
         report.skippedFiles > 0 ||
         report.unaccountedFiles > 0 ||
-        report.unknownCount > 0 ||
+        report.unclassifiedCount > 0 ||
         report.failures.isNotEmpty()
     Card(shape = RoundedCornerShape(21.dp), colors = CardDefaults.cardColors(containerColor = SurfaceBase)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
@@ -2524,13 +2524,22 @@ private fun BatchScanSummaryCard(
                 color = TextSecondary,
                 fontSize = 11.sp
             )
-            Text(
+            val coverageLine = if (deep) {
                 tr(
                     fa,
-                    "پیشرفت محدوده اسکن: ${report.completionPercent}% • تحلیل موفق: ${report.scanCoveragePercent}% • تهدید/مشکوک: ${report.suspiciousCount} • نامشخص: ${report.unknownCount}",
-                    "Scan-scope completion: ${report.completionPercent}% • successfully analyzed: ${report.scanCoveragePercent}% • threat/review findings: ${report.suspiciousCount} • unknown: ${report.unknownCount}"
-                ),
-                color = if (report.fullScanCoverage) ColorSuccess else ColorWarning,
+                    "پوشش محدوده: ${report.completionPercent}% • تحلیل فایل: ${report.scanCoveragePercent}% • تهدید/مشکوک: ${report.suspiciousCount} • طبقه‌بندی‌نشده: ${report.unclassifiedCount}",
+                    "Scope coverage: ${report.completionPercent}% • file analysis: ${report.scanCoveragePercent}% • threat/review: ${report.suspiciousCount} • unclassified: ${report.unclassifiedCount}"
+                )
+            } else {
+                tr(
+                    fa,
+                    "پوشش محدوده سریع: ${report.completionPercent}% • تحلیل فایل: ${report.scanCoveragePercent}% • تهدید/مشکوک: ${report.suspiciousCount}",
+                    "Quick-scope coverage: ${report.completionPercent}% • file analysis: ${report.scanCoveragePercent}% • threat/review: ${report.suspiciousCount}"
+                )
+            }
+            Text(
+                coverageLine,
+                color = if (incompleteCoverage) ColorWarning else ColorSuccess,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold
             )
@@ -2569,11 +2578,19 @@ private fun BatchScanSummaryCard(
             }
             if (report.suspiciousCount == 0) {
                 val coverageMessage = if (incompleteCoverage) {
-                    tr(
-                        fa,
-                        "در فایل‌های قابل‌تحلیل، تهدید مهمی با شاخص‌های موجود تطبیق پیدا نکرد؛ ${report.unknownCount} مورد نامشخص و ${report.skippedFiles} مورد ردشده است. این نتیجه پاک‌بودن همه فایل‌ها را ثابت نمی‌کند.",
-                        "No priority threat matched the available indicators in analyzable files; ${report.unknownCount} items are unknown and ${report.skippedFiles} were skipped. This does not prove all files are clean."
-                    )
+                    if (deep) {
+                        tr(
+                            fa,
+                            "در فایل‌های قابل‌تحلیل تهدید مهمی با شاخص‌های موجود تطبیق پیدا نکرد؛ ${report.unclassifiedCount} فایل نتیجه قطعی نگرفت و ${report.skippedFiles} فایل تحلیل نشد. این نتیجه پاک‌بودن همه فایل‌ها را ثابت نمی‌کند.",
+                            "No priority threat matched the available indicators; ${report.unclassifiedCount} files were not conclusively classified and ${report.skippedFiles} were not analyzed. This does not prove all files are clean."
+                        )
+                    } else {
+                        tr(
+                            fa,
+                            "در محدوده اسکن سریع تهدید شناخته‌شده‌ای پیدا نشد؛ اما نتیجه بعضی موارد قطعی نبود یا بخشی از محدوده در دسترس نبود. این نتیجه پاک‌بودن کل گوشی را ثابت نمی‌کند.",
+                            "No known threat was found in the quick-scan scope, but some items could not be conclusively classified or parts of the scope were unavailable. This does not prove the whole phone is clean."
+                        )
+                    }
                 } else {
                     tr(
                         fa,
@@ -2600,7 +2617,22 @@ private fun BatchScanSummaryCard(
             val secondaryCount = report.items.size - importantItems.size +
                 maxOf(report.skippedFiles, report.failures.size)
             if (secondaryCount > 0) {
-                Text(text = if (showAllResults) tr(fa, "بستن جزئیات فایل‌ها و موارد بررسی‌نشده", "Hide file and skipped-item details") else tr(fa, "نمایش همه فایل‌ها و موارد نامشخص (" + secondaryCount + ")", "Show all files and unknown/skipped items (" + secondaryCount + ")"), modifier = Modifier.fillMaxWidth().clickable { showAllResults = !showAllResults }.padding(vertical = 9.dp), color = BrandTeal, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                val detailsLabel = when {
+                    showAllResults -> tr(fa, "بستن جزئیات تکمیلی", "Hide additional details")
+                    !deep -> tr(fa, "نمایش جزئیات تکمیلی اسکن سریع", "Show quick-scan details")
+                    else -> tr(
+                        fa,
+                        "نمایش فایل‌ها و موارد بررسی‌نشده ($secondaryCount)",
+                        "Show files and not-analyzed items ($secondaryCount)"
+                    )
+                }
+                Text(
+                    text = detailsLabel,
+                    modifier = Modifier.fillMaxWidth().clickable { showAllResults = !showAllResults }.padding(vertical = 9.dp),
+                    color = BrandTeal,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
             }
             if (showAllResults) {
                 report.items.filter { item -> item !in importantItems }.take(60).forEach { item ->
