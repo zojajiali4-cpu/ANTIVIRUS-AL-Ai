@@ -52,6 +52,23 @@ class CleanerPolicyTest {
     }
 
     @Test
+    fun cleanupRejectsSymbolicLinksInsteadOfFollowingTheirTargets() {
+        val base = java.nio.file.Files.createTempDirectory("alai-cleaner-symlink-").toFile()
+        try {
+            val root = java.io.File(base, "root").apply { mkdirs() }
+            val target = java.io.File(root, "real.tmp").apply { writeText("temporary") }
+            val link = java.io.File(root, "linked.tmp")
+            java.nio.file.Files.createSymbolicLink(link.toPath(), target.toPath())
+
+            assertFalse(CleanerPolicy.isSymbolicLink(target))
+            assertTrue(CleanerPolicy.isSymbolicLink(link))
+            assertTrue(CleanerPolicy.isWithinRoot(target, root))
+        } finally {
+            base.deleteRecursively()
+        }
+    }
+
+    @Test
     fun byteTotalsSaturateInsteadOfOverflowing() {
         assertEquals(Long.MAX_VALUE, CleanerPolicy.saturatedAdd(Long.MAX_VALUE - 2, 10))
         assertEquals(17L, CleanerPolicy.saturatedAdd(10L, 7L))
