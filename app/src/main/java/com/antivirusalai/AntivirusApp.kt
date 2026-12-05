@@ -108,7 +108,6 @@ import com.antivirusalai.intel.ContentRuleBundleRuntime
 import com.antivirusalai.intel.ContentRuleBundleState
 import com.antivirusalai.intel.ThreatFeedFreshness
 import com.antivirusalai.intel.ThreatFeedRuntime
-import com.antivirusalai.intel.ThreatFeedScheduler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.antivirusalai.remediation.VaultEntry
@@ -1177,10 +1176,17 @@ private fun DashboardScreen(
     onOpenSettings: () -> Unit
 ) {
     val context = LocalContext.current
-    val currentThreatFeed = ThreatFeedRuntime.currentFeed(context)
-    val threatFeedStatus = ThreatFeedRuntime.status(context)
-    val currentContentRules = ContentRuleBundleRuntime.current(context)
-    val contentRuleState = ContentRuleBundleRuntime.state(context)
+    val intelligenceSnapshot = remember(context, threatIntelRefreshGeneration) {
+        val feed = ThreatFeedRuntime.currentFeed(context)
+        val feedStatus = ThreatFeedRuntime.status(context)
+        val rules = ContentRuleBundleRuntime.current(context)
+        val rulesState = ContentRuleBundleRuntime.state(context)
+        listOf(feed, feedStatus, rules, rulesState)
+    }
+    val currentThreatFeed = intelligenceSnapshot[0] as com.antivirusalai.intel.SignedThreatFeed?
+    val threatFeedStatus = intelligenceSnapshot[1] as com.antivirusalai.intel.ThreatFeedStatus
+    val currentContentRules = intelligenceSnapshot[2] as com.antivirusalai.intel.SignedContentRuleBundle?
+    val contentRuleState = intelligenceSnapshot[3] as ContentRuleBundleState
     val nowEpochSeconds = System.currentTimeMillis() / 1000L
     val activeHashCount = currentThreatFeed?.indicators?.values
         ?.count { it.expiresAtEpochSeconds > nowEpochSeconds } ?: 0
