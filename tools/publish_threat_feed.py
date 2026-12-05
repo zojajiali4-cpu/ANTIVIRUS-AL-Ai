@@ -23,9 +23,9 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
 PUBLIC_KEY_B64 = (
-    "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEM1szM5WLCBP0KDTXsrVfBdPxErB4sVo4mhY+duhjfDP5MwASTx0pLor3mSL7dLRwX/gZpi6odLquz/BfIGSafg=="
+    "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAER2XlnuJWF1RprDGwOJMHc13H3ivIeku19Bl/PFRh7n26WAMsY83+G8UuKfDCwpvT1Yj4v0kqkDlhau7Q14IhnQ=="
 )
-KEY_ID = "alai-release-2026"
+KEY_ID = "alai-release-2026b"
 MB_API = "https://mb-api.abuse.ch/api/v1/"
 TF_API = "https://threatfox-api.abuse.ch/api/v1/"
 URLHAUS_EXPORT = "https://urlhaus-api.abuse.ch/v2/files/exports/{}/recent.csv"
@@ -388,8 +388,13 @@ def main() -> None:
     tf_key = os.environ.get("THREATFOX_AUTH_KEY", "").strip()
     urlhaus_key = os.environ.get("URLHAUS_AUTH_KEY", "").strip()
     urlhaus_ok = os.environ.get("ALAI_URLHAUS_COMMERCIAL_USE_APPROVED", "").lower() == "true"
-    feodo_enabled = os.environ.get("ALAI_ENABLE_FEODO_TRACKER", "true").lower() == "true"
+    feodo_enabled = os.environ.get("ALAI_ENABLE_FEODO_TRACKER", "false").lower() == "true"
+    feodo_commercial_use_ok = (
+        os.environ.get("ALAI_FEODO_TRACKER_COMMERCIAL_USE_APPROVED", "").lower() == "true"
+    )
 
+    if feodo_enabled and not feodo_commercial_use_ok:
+        fail("Feodo Tracker requires a separate verified commercial-use approval before publishing.")
     if not abusech_ok:
         fail("MalwareBazaar/ThreatFox require verified commercial-use entitlement before publishing.")
     if not mb_key:

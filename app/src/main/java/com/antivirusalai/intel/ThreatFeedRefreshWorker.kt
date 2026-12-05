@@ -23,39 +23,81 @@ class ThreatFeedRefreshWorker(
 ) : CoroutineWorker(appContext, parameters) {
     override suspend fun doWork(): Result =
         try {
-            val feed = try {
+            var feedRefreshError: String? = null
+            var contentRulesRefreshError: String? = null
+
+            try {
                 ThreatFeedRuntime.refresh(applicationContext)
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
-            } catch (_: Exception) {
-                null
+            } catch (error: Exception) {
+                feedRefreshError = error.message ?: error.javaClass.simpleName
             }
-            // The two signed channels are independent: a missing hash feed must
-            // not prevent an available content-rule bundle from being refreshed.
-            val contentRules = try {
+
+            // Refresh independently: one channel's failure must not stop the other.
+            try {
                 ContentRuleBundleRuntime.refresh(applicationContext)
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
-            } catch (_: Exception) {
-                null
+            } catch (error: Exception) {
+                contentRulesRefreshError = error.message ?: error.javaClass.simpleName
             }
-            val preferences = applicationContext.getSharedPreferences("threat-feed-status", Context.MODE_PRIVATE)
+
+            // Determine readiness from the accepted on-device snapshots, not only
+            // from whether this particular download attempt returned successfully.
+            val currentFeed = runCatching {
+                ThreatFeedRuntime.currentFeed(applicationContext)
+            }.getOrNull()
+            val feedStatus = runCatching {
+                ThreatFeedRuntime.status(applicationContext)
+            }.getOrElse {
+                ThreatFeedStatus(ThreatFeedFreshness.UNAVAILABLE, "STATUS_READ_FAILED")
+            }
+            val currentRules = runCatching {
+                ContentRuleBundleRuntime.current(applicationContext)
+            }.getOrNull()
+            val rulesState = runCatching {
+                ContentRuleBundleRuntime.state(applicationContext)
+            }.getOrDefault(ContentRuleBundleState.INVALID)
+
+            val now = System.currentTimeMillis() / 1000L
+            val activeHashCount = currentFeed?.indicators?.values
+                ?.count { it.expiresAtEpochSeconds > now } ?: 0
+            val preferences = applicationContext.getSharedPreferences(
+                "threat-feed-status",
+                Context.MODE_PRIVATE
+            )
             val editor = preferences.edit()
-                .putString("content_rules_state", ContentRuleBundleRuntime.state(applicationContext).name)
-                .putLong("content_rules_version", contentRules?.version ?: ContentRuleBundleRuntime.current(applicationContext)?.version ?: 0L)
-            feed?.let {
+                .putString("feed_state", feedStatus.freshness.name)
+                .putString("feed_error", feedRefreshError)
+                .putLong("active_hash_count", activeHashCount.toLong())
+                .putBoolean("feed_truncated", currentFeed?.truncated ?: false)
+                .putString("content_rules_state", rulesState.name)
+                .putString("content_rules_error", contentRulesRefreshError)
+                .putLong("content_rules_version", currentRules?.version ?: 0L)
+                .putInt("content_rules_count", currentRules?.rules?.size ?: 0)
+                .putLong("last_attempted_at", System.currentTimeMillis())
+
+            currentFeed?.let {
                 editor.putLong("version", it.version)
                     .putInt("indicator_count", it.indicators.size)
                     .putLong("expires_at", it.expiresAtEpochSeconds)
-                    .putLong("updated_at", System.currentTimeMillis())
-                    .putBoolean("truncated", it.truncated)
+                    .putLong("updated_at", it.issuedAtEpochSeconds * 1000L)
                     .putString(
                         "source_counts",
-                        it.sourceCounts.toSortedMap().entries.joinToString(",") { entry -> entry.key + ":" + entry.value }
+                        it.sourceCounts.toSortedMap().entries.joinToString(",") { entry ->
+                            entry.key + ":" + entry.value
+                        }
                     )
             }
             editor.apply()
-            if (feed != null || contentRules != null) Result.success() else Result.retry()
+
+            val feedReady = currentFeed != null &&
+                feedStatus.freshness == ThreatFeedFreshness.UP_TO_DATE
+            val contentRulesReady = currentRules != null &&
+                rulesState == ContentRuleBundleState.CURRENT
+
+            if (feedReady && contentRulesReady) Result.success() else Result.retry()
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -64,8 +106,8 @@ class ThreatFeedRefreshWorker(
 }
 
 object ThreatFeedScheduler {
-    private const val PERIODIC_NAME = "alai-signed-feed-periodic-refresh"
-    private const val FIRST_RUN_NAME = "alai-signed-feed-first-refresh"
+    const val PERIODIC_WORK_NAME = "alai-signed-feed-periodic-refresh"
+    const val FIRST_RUN_WORK_NAME = "alai-signed-feed-first-refresh"
 
     fun schedule(context: Context) {
         val constraints = Constraints.Builder()
@@ -93,12 +135,12 @@ object ThreatFeedScheduler {
             .build()
 
         WorkManager.getInstance(context.applicationContext).enqueueUniquePeriodicWork(
-            PERIODIC_NAME,
+            PERIODIC_WORK_NAME,
             ExistingPeriodicWorkPolicy.KEEP,
             periodic
         )
         WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
-            FIRST_RUN_NAME,
+            FIRST_RUN_WORK_NAME,
             ExistingWorkPolicy.KEEP,
             firstRun
         )

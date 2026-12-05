@@ -9,8 +9,10 @@ It does not replace the local file scanner or behavior analysis.
 - ThreatFox: SHA-256, URL, domain, IPv4, IPv4:port IOC types from recent IOCs;
   sample-linked SHA-256 metadata only; sample content is never downloaded.
 - URLhaus: optional recent URL database export; active/online URL indicators only.
-- Feodo Tracker: recommended JSON C2 IPv4 list; online entries only. The
-  aggressive historical list is not used to limit false positives.
+- Feodo Tracker: recommended JSON C2 IPv4 list; disabled by default.
+  It is enabled only when both the explicit enable flag and a separate
+  commercial-use approval are present. Online entries only; the aggressive
+  historical list is not used to limit false positives.
 
 The publisher merges by (type,value), preserves provider provenance, keeps
 the highest confidence, earliest first-seen and latest expiry from confirming
@@ -42,8 +44,9 @@ ALAI_URLHAUS_COMMERCIAL_USE_APPROVED=true. Configuring the key without the
 separate approval fails closed. A key-check-only run never contacts providers.
 
 Feodo Tracker's recommended list can be empty after successful takedowns; an
-empty dataset does not by itself indicate request failure. ALAI_ENABLE_FEODO_TRACKER
-can disable this optional adapter. No secret or private signing key is stored
-in source files.
+empty dataset does not by itself indicate request failure. Its adapter is disabled
+unless both ALAI_ENABLE_FEODO_TRACKER=true and
+ALAI_FEODO_TRACKER_COMMERCIAL_USE_APPROVED=true are explicitly configured.
+No secret or private signing key is stored in source files.
 
 No provider payload, malware binary, sample or executable is downloaded.

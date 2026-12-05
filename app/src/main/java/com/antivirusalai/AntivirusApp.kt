@@ -1,6 +1,7 @@
 package com.antivirusalai
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
@@ -104,7 +105,12 @@ import com.antivirusalai.engine.ScanResult
 import com.antivirusalai.engine.ScanVerdict
 import com.antivirusalai.engine.ScanReportStore
 import com.antivirusalai.remediation.QuarantineVault
+import com.antivirusalai.intel.ContentRuleBundleRuntime
+import com.antivirusalai.intel.ContentRuleBundleState
+import com.antivirusalai.intel.ThreatFeedFreshness
 import com.antivirusalai.intel.ThreatFeedRuntime
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.antivirusalai.remediation.VaultEntry
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -129,6 +135,7 @@ private enum class MainTab(val key: String) {
     HOME("home"),
     SCAN("scan"),
     TOOLS("tools"),
+    CLEANER("cleaner"),
     STORE("store"),
     SETTINGS("settings"),
     VAULT("vault")
@@ -174,6 +181,19 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
     var showAbout by remember { mutableStateOf(false) }
     var vaultRefresh by remember { mutableStateOf(0) }
     var protectionEnabled by remember { mutableStateOf(ProtectionRuntime.isEnabled(context)) }
+    var threatIntelRefreshGeneration by remember { mutableStateOf(0) }
+    val threatIntelPreferences = remember(context) {
+        context.getSharedPreferences("threat-feed-status", Context.MODE_PRIVATE)
+    }
+    DisposableEffect(threatIntelPreferences) {
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == "last_attempted_at") threatIntelRefreshGeneration++
+        }
+        threatIntelPreferences.registerOnSharedPreferenceChangeListener(listener)
+        onDispose {
+            threatIntelPreferences.unregisterOnSharedPreferenceChangeListener(listener)
+        }
+    }
     val fa = language == "fa"
 
     val refreshProtectionService: () -> Unit = {
@@ -260,9 +280,16 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
 
                 scanCurrent = progressData.getInt(DeviceScanWorker.KEY_CURRENT, scanCurrent)
                 scanTotal = progressData.getInt(DeviceScanWorker.KEY_TOTAL, scanTotal)
-                scanProgress = if (scanTotal > 0) {
+                val scopeComplete = progressData.getBoolean(DeviceScanWorker.KEY_SCOPE_COMPLETE, false)
+                val reportedRatio = if (scanTotal > 0) {
                     (scanCurrent.toFloat() / scanTotal.toFloat()).coerceIn(0f, 1f)
-                } else if (info.state == WorkInfo.State.SUCCEEDED) 1f else 0f
+                } else 0f
+                scanProgress = when {
+                    info.state == WorkInfo.State.SUCCEEDED && scopeComplete -> 1f
+                    info.state == WorkInfo.State.SUCCEEDED -> reportedRatio.coerceAtMost(0.99f)
+                    active -> reportedRatio.coerceAtMost(0.99f)
+                    else -> reportedRatio
+                }
 
                 when (info.state) {
                     WorkInfo.State.ENQUEUED, WorkInfo.State.RUNNING, WorkInfo.State.BLOCKED -> {
@@ -569,6 +596,7 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
                         when (activeTab) {
                             MainTab.HOME.key -> DashboardScreen(
                                 fa = fa,
+                                threatIntelRefreshGeneration = threatIntelRefreshGeneration,
                                 scanning = scanning,
                                 result = scanResult,
                                 batchReport = batchReport,
@@ -613,20 +641,27 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
 
                             MainTab.TOOLS.key -> SecurityToolsScreen(
                                 fa = fa,
+                                threatIntelRefreshGeneration = threatIntelRefreshGeneration,
                                 result = scanResult,
                                 protectionEnabled = protectionEnabled,
                                 onToggleProtection = toggleProtection,
                                 onOpenScan = { activeTab = MainTab.SCAN.key },
-                                onOpenVault = { activeTab = MainTab.VAULT.key }
+                                onOpenVault = { activeTab = MainTab.VAULT.key },
+                                onOpenCleaner = { activeTab = MainTab.CLEANER.key }
+                            )
+
+                            MainTab.CLEANER.key -> CleanerScreen(
+                                fa = fa,
+                                onBack = { activeTab = MainTab.TOOLS.key }
                             )
 
                             MainTab.VAULT.key -> QuarantineVaultScreen(
                                 fa = fa,
                                 refreshKey = vaultRefresh,
                                 onDelete = { id ->
-                                    if (QuarantineVault.delete(context.applicationContext, id)) {
-                                        vaultRefresh++
-                                    }
+                                    val deleted = QuarantineVault.delete(context.applicationContext, id)
+                                    if (deleted) vaultRefresh++
+                                    deleted
                                 }
                             )
 
@@ -663,8 +698,8 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
                         Text(
                             tr(
                                 fa,
-                                "ANTIVIRUS AL AI  •  نسخه آزمایشی ${BuildConfig.VERSION_NAME}",
-                                "ANTIVIRUS AL AI  •  DEVELOPMENT BUILD ${BuildConfig.VERSION_NAME}"
+                                "Antivirus ALai  •  نسخه آزمایشی ${BuildConfig.VERSION_NAME}",
+                                "Antivirus ALai  •  DEVELOPMENT BUILD ${BuildConfig.VERSION_NAME}"
                             ),
                             color = TextTertiary,
                             fontSize = 10.sp,
@@ -682,7 +717,7 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
         AlertDialog(
             onDismissRequest = { selectedPlan = null },
             containerColor = SurfaceRaised,
-            title = { Text(tr(fa, "فروشگاه ANTIVIRUS AL AI", "ANTIVIRUS AL AI Store"), color = TextPrimary) },
+            title = { Text(tr(fa, "فروشگاه Antivirus ALai", "Antivirus ALai Store"), color = TextPrimary) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                     Text(
@@ -693,8 +728,8 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
                     Text(
                         tr(
                             fa,
-                            "پرداخت Google Play و مدیریت اشتراک هنوز متصل نشده‌اند. هیچ مبلغی دریافت یا اشتراکی فعال نمی‌شود. این بخش فعلاً پیش‌نمایش طرح‌هاست.",
-                            "Google Play Billing and subscription management are not connected yet. No payment or subscription activation will occur. This is currently a plan preview."
+                            "پرداخت درون‌برنامه‌ای کافه‌بازار و مدیریت اشتراک هنوز متصل نشده‌اند. هیچ مبلغی دریافت یا اشتراکی فعال نمی‌شود. این بخش فعلاً پیش‌نمایش طرح‌هاست.",
+                            "Cafe Bazaar in-app billing and subscription management are not connected yet. No payment or subscription activation will occur. This is currently a plan preview."
                         ),
                         color = TextSecondary
                     )
@@ -720,8 +755,8 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
                         Text(
                             tr(
                                 fa,
-                                "برای پشتیبانی، گزارش اشکال یا پیشنهادهای مربوط به ANTIVIRUS AL AI از ایمیل رسمی زیر استفاده کن:",
-                                "For support, bug reports, or suggestions about ANTIVIRUS AL AI, use the official email below:"
+                                "برای پشتیبانی، گزارش اشکال یا پیشنهادهای مربوط به Antivirus ALai از ایمیل رسمی زیر استفاده کن:",
+                                "For support, bug reports, or suggestions about Antivirus ALai, use the official email below:"
                             ),
                             color = TextSecondary
                         )
@@ -734,7 +769,7 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
                                 .clickable {
                                     val intent = Intent(Intent.ACTION_SENDTO).apply {
                                         data = Uri.parse("mailto:$SUPPORT_EMAIL")
-                                        putExtra(Intent.EXTRA_SUBJECT, "ANTIVIRUS AL AI Support")
+                                        putExtra(Intent.EXTRA_SUBJECT, "Antivirus ALai Support")
                                     }
                                     try {
                                         context.startActivity(intent)
@@ -958,7 +993,7 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
         AlertDialog(
             onDismissRequest = { showAbout = false },
             containerColor = SurfaceRaised,
-            title = { Text("ANTIVIRUS AL AI", color = TextPrimary) },
+            title = { Text("Antivirus ALai", color = TextPrimary) },
             text = {
                 Text(
                     tr(
@@ -987,7 +1022,7 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
                     tr(
                         fa,
                         "ابتدا یک نسخه رمزنگاری‌شده AES-GCM ساخته و هش آن تأیید می‌شود؛ سپس برنامه فقط از Android یا ارائه‌دهنده فایل درخواست حذف فایل مبدأ را می‌کند. حذف ممکن است به‌دلیل محدودیت مجوز ناموفق باشد. این عملیات برنامه نصب‌شده را uninstall نمی‌کند و حذف امن فیزیکی روی حافظه فلش تضمین‌پذیر نیست.",
-                        "ANTIVIRUS AL AI first creates and verifies an AES-GCM encrypted copy, then asks Android or the file provider to remove the source. Deletion can fail because of permission restrictions. This does not uninstall installed apps, and physical secure erasure cannot be guaranteed on flash storage."
+                        "Antivirus ALai first creates and verifies an AES-GCM encrypted copy, then asks Android or the file provider to remove the source. Deletion can fail because of permission restrictions. This does not uninstall installed apps, and physical secure erasure cannot be guaranteed on flash storage."
                     ),
                     color = TextSecondary
                 )
@@ -1038,7 +1073,7 @@ private fun BrandHeader(
             }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    "ANTIVIRUS AL AI",
+                    "Antivirus ALai",
                     color = TextPrimary,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.ExtraBold,
@@ -1129,6 +1164,7 @@ private data class NavItem(val tab: MainTab, val icon: String, val label: String
 @Composable
 private fun DashboardScreen(
     fa: Boolean,
+    threatIntelRefreshGeneration: Int,
     scanning: Boolean,
     result: ScanResult?,
     batchReport: FolderScanReport?,
@@ -1141,7 +1177,44 @@ private fun DashboardScreen(
     onOpenSettings: () -> Unit
 ) {
     val context = LocalContext.current
-    val currentThreatFeed = ThreatFeedRuntime.currentFeed(context)
+    val currentThreatFeed = remember(context, threatIntelRefreshGeneration) {
+        ThreatFeedRuntime.currentFeed(context)
+    }
+    val threatFeedStatus = remember(context, threatIntelRefreshGeneration) {
+        ThreatFeedRuntime.status(context)
+    }
+    val currentContentRules = remember(context, threatIntelRefreshGeneration) {
+        ContentRuleBundleRuntime.current(context)
+    }
+    val contentRuleState = remember(context, threatIntelRefreshGeneration) {
+        ContentRuleBundleRuntime.state(context)
+    }
+    val nowEpochSeconds = System.currentTimeMillis() / 1000L
+    val activeHashCount = currentThreatFeed?.indicators?.values
+        ?.count { it.expiresAtEpochSeconds > nowEpochSeconds } ?: 0
+    val networkIocCount = currentThreatFeed?.networkIndicators?.size ?: 0
+    val feedReady = currentThreatFeed != null &&
+        threatFeedStatus.freshness == ThreatFeedFreshness.UP_TO_DATE &&
+        activeHashCount > 0
+    val rulesReady = currentContentRules != null &&
+        contentRuleState == ContentRuleBundleState.CURRENT
+    val threatIntelReady = feedReady && rulesReady && currentThreatFeed?.truncated != true
+    val threatIntelLabel = when {
+        currentThreatFeed?.truncated == true -> tr(fa, "ناقص", "Incomplete")
+        threatFeedStatus.freshness == ThreatFeedFreshness.STALE -> tr(fa, "منقضی", "Stale")
+        currentThreatFeed != null && activeHashCount == 0 -> tr(fa, "هش فعال ندارد", "No active file hashes")
+        threatIntelReady -> tr(fa, "فعال", "Ready")
+        !feedReady -> tr(fa, "فید معتبر موجود نیست", "No valid hash feed")
+        else -> tr(fa, "قواعد محتوایی موجود نیست", "Content rules unavailable")
+    }
+    val ruleCount = currentContentRules?.rules?.size ?: 0
+    val feedVersion = currentThreatFeed?.version
+    val ruleVersion = currentContentRules?.version
+    val threatIntelDetail = tr(
+        fa,
+        "هش $activeHashCount · شاخص شبکه $networkIocCount (فراداده) ${feedVersion?.let { "· v$it" } ?: ""} / قواعد $ruleCount${ruleVersion?.let { "· v$it" } ?: ""}",
+        "$activeHashCount active hashes · $networkIocCount network IOCs (metadata only) ${feedVersion?.let { "· v$it" } ?: ""} / $ruleCount rules${ruleVersion?.let { "· v$it" } ?: ""}"
+    )
     Column(verticalArrangement = Arrangement.spacedBy(23.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(
@@ -1226,13 +1299,9 @@ private fun DashboardScreen(
                     modifier = Modifier.weight(1f),
                     icon = "database",
                     title = tr(fa, "بانک تهدید", "Threat intelligence"),
-                    value = if (currentThreatFeed != null) tr(fa, "متصل", "Connected") else tr(fa, "در انتظار اتصال", "Pending"),
-                    detail = if (currentThreatFeed != null) {
-                        tr(fa, "${currentThreatFeed.indicators.size} شاخص · نسخه ${currentThreatFeed.version}", "${currentThreatFeed.indicators.size} indicators · v${currentThreatFeed.version}")
-                    } else {
-                        tr(fa, "بانک امضاشده هنوز منتشر نشده", "Signed feed has not been published")
-                    },
-                    tint = if (currentThreatFeed != null) ColorSuccess else ColorWarning
+                    value = threatIntelLabel,
+                    detail = threatIntelDetail,
+                    tint = if (threatIntelReady) ColorSuccess else ColorWarning
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1273,7 +1342,7 @@ private fun DashboardScreen(
                     modifier = Modifier.weight(1f),
                     icon = "file",
                     title = tr(fa, "اسکن سریع", "Quick scan"),
-                    caption = tr(fa, "مسیرهای رایج", "Common locations"),
+                    caption = tr(fa, "برنامه‌ها و پوشه‌های پرخطر", "Apps + high-risk folders"),
                     onClick = onFileScan
                 )
                 QuickActionCard(
@@ -2055,8 +2124,8 @@ private fun HomeSafetyStatusCard(
         it.result.verdict == ScanVerdict.POTENTIALLY_UNWANTED ||
             it.result.verdict == ScanVerdict.SUSPICIOUS
     } == true
-    val hasUnknown = (report?.unknownCount ?: 0) > 0
-    // Unknown, skipped work, or an unavailable signed threat feed must never be shown as clean.
+    val hasUnknown = (report?.unclassifiedCount ?: 0) > 0
+    // Unsupported formats and uncertain verdicts require review; neither is a clean verdict.
     val hasIncompleteResults = hasUnknown ||
         report?.failures?.isNotEmpty() == true ||
         report?.truncated == true ||
@@ -2122,8 +2191,8 @@ private fun HomeSafetyStatusCard(
                         report == null -> tr(fa, "برای بررسی فایل‌های قابل‌دسترسی اسکن را شروع کن", "Start a scan to inspect accessible files")
                         else -> tr(
                             fa,
-                            "${report.scannedCount} مورد بررسی • ${report.suspiciousCount} مشکوک • ${report.unknownCount} نامشخص",
-                            "${report.scannedCount} scanned • ${report.suspiciousCount} suspicious • ${report.unknownCount} unknown"
+                            "${report.scannedCount} مورد بررسی • ${report.suspiciousCount} مشکوک • ${if (report.unclassifiedCount > 0) "نیازمند بازبینی" else if (report.skippedFiles > 0) "برخی فایل‌ها بررسی نشد" else "محدوده بررسی‌شده"}",
+                            "${report.scannedCount} scanned • ${report.suspiciousCount} suspicious • ${if (report.unclassifiedCount > 0) "review needed" else if (report.skippedFiles > 0) "some files not analyzed" else "scope checked"}"
                         )
                     },
                     color = TextSecondary,
@@ -2202,7 +2271,7 @@ private fun ScanCenterScreen(
             EyebrowLabel(tr(fa, "تحلیل محلی", "ON-DEVICE ANALYSIS"))
             Text(tr(fa, "مرکز اسکن", "Scan center"), color = TextPrimary, fontSize = 25.sp, fontWeight = FontWeight.Bold)
             Text(
-                tr(fa, "بدون انتخاب پوشه؛ اسکن سریع یا عمیق را انتخاب کن تا فایل‌های قابل‌دسترسی خودکار بررسی شوند.", "No folder picker. Choose quick or deep scan to inspect accessible device storage automatically."),
+                tr(fa, "بدون انتخاب پوشه؛ اسکن سریع برای نقاط پرخطر است و اسکن عمیق تمام محدوده قابل‌دسترسی را بررسی می‌کند.", "No folder picker. Quick scan focuses on priority locations; Deep scan inspects the full accessible scope."),
                 color = TextSecondary,
                 fontSize = 12.sp
             )
@@ -2211,7 +2280,7 @@ private fun ScanCenterScreen(
         ScanModeCard(
             icon = "file",
             title = tr(fa, "اسکن سریع", "Quick scan"),
-            description = tr(fa, "برنامه‌های نصب‌شده و مسیرهای مهم حافظه بررسی می‌شوند؛ این حالت حداکثر ۳۵۰ فایل و ۱ گیگابایت داده را با سقف ۲۰۰ مگابایت برای هر فایل پوشش می‌دهد.", "Checks installed-app packages and key storage folders, up to 350 files and 1 GB total, with a 200 MB per-file limit."),
+            description = tr(fa, "برای شروع سریع، APKهای قابل‌خواندن برنامه‌های نصب‌شده و پوشه‌های Download، Downloads، Documents، Bluetooth و Android/media بررسی می‌شوند؛ سقف این مرحله ۱٬۵۰۰ فایل یا ۵۱۲ مگابایت است. برای بررسی همه فایل‌های قابل‌دسترسی، اسکن عمیق را اجرا کن.", "Fast triage checks readable installed-app APKs and Download, Downloads, Documents, Bluetooth and Android/media. It is capped at 1,500 files or 512 MiB. Run Deep scan for all accessible shared-storage files."),
             tag = tr(fa, "قابل استفاده", "AVAILABLE"),
             enabled = !scanning,
             onClick = onFileScan
@@ -2478,23 +2547,54 @@ private fun BatchScanSummaryCard(
     }
     val visibleItems = importantItems.take(if (showAllResults) 60 else 8)
     val incompleteCoverage = !report.fullScanCoverage ||
+        report.skippedFiles > 0 ||
         report.unaccountedFiles > 0 ||
-        report.unknownCount > 0
+        report.unclassifiedCount > 0 ||
+        report.failures.isNotEmpty()
     Card(shape = RoundedCornerShape(21.dp), colors = CardDefaults.cardColors(containerColor = SurfaceBase)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
             Text(if (deep) tr(fa, "نتیجه اسکن عمیق", "Deep scan results") else tr(fa, "نتیجه اسکن سریع", "Quick scan results"), color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MetricMini(Modifier.weight(1f), tr(fa, "بررسی‌شده", "Scanned"), report.scannedCount.toString())
-                MetricMini(Modifier.weight(1f), tr(fa, "تهدید مهم", "Priority threats"), report.suspiciousCount.toString())
+            if (!deep) {
+                Text(
+                    tr(
+                        fa,
+                        "این مرحله عمداً روی برنامه‌های نصب‌شده و پوشه‌های پرخطر تمرکز می‌کند؛ فایل‌های سایر پوشه‌ها در اسکن سریع بررسی نشده‌اند. برای پوشش گستردهٔ حافظه، اسکن عمیق را اجرا کن.",
+                        "This quick pass intentionally focuses on installed apps and priority folders. Files in other folders are not covered by Quick scan; use Deep scan for broader storage coverage."
+                    ),
+                    color = ColorWarning,
+                    fontSize = 10.sp,
+                    lineHeight = 15.sp
+                )
             }
-            Text(tr(fa, "از " + report.discoveredFiles + " مورد قابل بررسی، " + report.scannedCount + " مورد اسکن شدند.", report.scannedCount.toString() + " of " + report.discoveredFiles + " discovered items were scanned."), color = TextSecondary, fontSize = 11.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MetricMini(Modifier.weight(1f), tr(fa, "فایل تحلیل‌شده", "Analyzed files"), report.scannedCount.toString())
+                MetricMini(Modifier.weight(1f), tr(fa, "بدافزار شناخته‌شده", "Known malware"), report.knownMalwareCount.toString())
+            }
             Text(
                 tr(
                     fa,
-                    "پوشش اسکن فایل‌های فهرست‌شده: ${report.scanCoveragePercent}% • ردشده: ${report.skippedFiles} • بدون وضعیت نهایی: ${report.unaccountedFiles}",
-                    "Scan coverage of enumerated files: ${report.scanCoveragePercent}% • skipped: ${report.skippedFiles} • without final disposition: ${report.unaccountedFiles}"
+                    "از ${report.discoveredFiles} فایل فهرست‌شده، ${report.scannedCount} فایل تحلیل شد و ${report.skippedFiles} فایل تحلیل‌نشده ثبت شد.",
+                    "Of ${report.discoveredFiles} listed files, ${report.scannedCount} were analyzed and ${report.skippedFiles} were recorded as not analyzed."
                 ),
-                color = if (report.fullScanCoverage) ColorSuccess else ColorWarning,
+                color = TextSecondary,
+                fontSize = 11.sp
+            )
+            val coverageLine = if (deep) {
+                tr(
+                    fa,
+                    "پوشش محدوده: ${report.completionPercent}% • تحلیل فایل: ${report.scanCoveragePercent}% • تهدید/مشکوک: ${report.suspiciousCount} • طبقه‌بندی‌نشده: ${report.unclassifiedCount}",
+                    "Scope coverage: ${report.completionPercent}% • file analysis: ${report.scanCoveragePercent}% • threat/review: ${report.suspiciousCount} • unclassified: ${report.unclassifiedCount}"
+                )
+            } else {
+                tr(
+                    fa,
+                    "پوشش محدوده سریع: ${report.completionPercent}% • تحلیل فایل: ${report.scanCoveragePercent}% • تهدید/مشکوک: ${report.suspiciousCount}",
+                    "Quick-scope coverage: ${report.completionPercent}% • file analysis: ${report.scanCoveragePercent}% • threat/review: ${report.suspiciousCount}"
+                )
+            }
+            Text(
+                coverageLine,
+                color = if (incompleteCoverage) ColorWarning else ColorSuccess,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold
             )
@@ -2502,20 +2602,50 @@ private fun BatchScanSummaryCard(
                 Text(
                     tr(
                         fa,
-                        "این اسکن پوشش کامل محدوده قابل‌دسترسی را تأیید نمی‌کند. موارد مسدود، ردشده یا پوشه‌های پیمایش‌نشده باید جداگانه بررسی شوند.",
-                        "This scan cannot confirm full coverage of the accessible scope. Blocked, skipped, or untraversed items need separate review."
+                        "پیمایش تمام محدوده قابل‌دسترسی کامل نشد؛ ممکن است مسیرهایی به‌علت محدودیت Android یا سقف ایمنی فهرست نشده باشند. این نتیجه ۱۰۰٪ کامل نیست.",
+                        "The accessible scope was not fully enumerated. Android restrictions or a traversal safety limit may have left paths unlisted; this is not a 100% complete scan."
+                    ),
+                    color = ColorWarning,
+                    fontSize = 10.sp
+                )
+            } else if (report.skippedFiles > 0) {
+                Text(
+                    tr(
+                        fa,
+                        "${report.skippedFiles} فایل پیدا شد اما تحلیل نشد؛ آن‌ها در شمارش نهایی لحاظ شده‌اند و دلیل هر مورد در جزئیات گزارش آمده است.",
+                        "${report.skippedFiles} discovered file(s) were not analyzed; they are included in the final count and their reasons appear in the report details."
                     ),
                     color = ColorWarning,
                     fontSize = 10.sp
                 )
             }
-            if (report.suspiciousCount == 0) {
-                val coverageMessage = if (incompleteCoverage) {
+            if (report.suspiciousCount > 0 || report.knownMalwareCount > 0) {
+                Text(
                     tr(
                         fa,
-                        "در فایل‌های قابل‌تحلیل، تهدید مهمی با شاخص‌های موجود تطبیق پیدا نکرد؛ ${report.unknownCount} مورد نامشخص و ${report.skippedFiles} مورد ردشده است. این نتیجه پاک‌بودن همه فایل‌ها را ثابت نمی‌کند.",
-                        "No priority threat matched the available indicators in analyzable files; ${report.unknownCount} items are unknown and ${report.skippedFiles} were skipped. This does not prove all files are clean."
-                    )
+                        "نتیجه این نوبت: ${report.knownMalwareCount} بدافزار شناخته‌شده • ${report.suspiciousCount} مورد تهدید یا مشکوک • ${report.skippedFiles} فایل تحلیل‌نشده",
+                        "This run: ${report.knownMalwareCount} known malware • ${report.suspiciousCount} threat/review findings • ${report.skippedFiles} not analyzed"
+                    ),
+                    color = if (report.knownMalwareCount > 0) ColorDanger else ColorWarning,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+            if (report.suspiciousCount == 0) {
+                val coverageMessage = if (incompleteCoverage) {
+                    if (deep) {
+                        tr(
+                            fa,
+                            "در فایل‌های قابل‌تحلیل تهدید مهمی با شاخص‌های موجود تطبیق پیدا نکرد؛ ${report.unclassifiedCount} فایل نتیجه قطعی نگرفت و ${report.skippedFiles} فایل تحلیل نشد. این نتیجه پاک‌بودن همه فایل‌ها را ثابت نمی‌کند.",
+                            "No priority threat matched the available indicators; ${report.unclassifiedCount} files were not conclusively classified and ${report.skippedFiles} were not analyzed. This does not prove all files are clean."
+                        )
+                    } else {
+                        tr(
+                            fa,
+                            "در محدوده اسکن سریع تهدید شناخته‌شده‌ای پیدا نشد؛ اما نتیجه بعضی موارد قطعی نبود یا بخشی از محدوده در دسترس نبود. این نتیجه پاک‌بودن کل گوشی را ثابت نمی‌کند.",
+                            "No known threat was found in the quick-scan scope, but some items could not be conclusively classified or parts of the scope were unavailable. This does not prove the whole phone is clean."
+                        )
+                    }
                 } else {
                     tr(
                         fa,
@@ -2542,7 +2672,22 @@ private fun BatchScanSummaryCard(
             val secondaryCount = report.items.size - importantItems.size +
                 maxOf(report.skippedFiles, report.failures.size)
             if (secondaryCount > 0) {
-                Text(text = if (showAllResults) tr(fa, "بستن جزئیات فایل‌ها و موارد بررسی‌نشده", "Hide file and skipped-item details") else tr(fa, "نمایش همه فایل‌ها و موارد نامشخص (" + secondaryCount + ")", "Show all files and unknown/skipped items (" + secondaryCount + ")"), modifier = Modifier.fillMaxWidth().clickable { showAllResults = !showAllResults }.padding(vertical = 9.dp), color = BrandTeal, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                val detailsLabel = when {
+                    showAllResults -> tr(fa, "بستن جزئیات تکمیلی", "Hide additional details")
+                    !deep -> tr(fa, "نمایش جزئیات تکمیلی اسکن سریع", "Show quick-scan details")
+                    else -> tr(
+                        fa,
+                        "نمایش فایل‌ها و موارد بررسی‌نشده ($secondaryCount)",
+                        "Show files and not-analyzed items ($secondaryCount)"
+                    )
+                }
+                Text(
+                    text = detailsLabel,
+                    modifier = Modifier.fillMaxWidth().clickable { showAllResults = !showAllResults }.padding(vertical = 9.dp),
+                    color = BrandTeal,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
             }
             if (showAllResults) {
                 report.items.filter { item -> item !in importantItems }.take(60).forEach { item ->
@@ -2566,11 +2711,33 @@ private fun BatchScanSummaryCard(
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold
                     )
-                    report.failures.take(30).forEach { failure -> Text(failure.name + ": " + failure.reason, color = TextSecondary, fontSize = 10.sp) }
+                    if (deep || showAllResults) {
+                        report.failures.take(30).forEach { failure ->
+                            Text(failure.name + ": " + failure.reason, color = TextSecondary, fontSize = 10.sp)
+                        }
+                    } else {
+                        Text(
+                            tr(
+                                fa,
+                                "جزئیات فنی در گزارش ذخیره شده‌اند؛ اسکن سریع فقط خلاصه موارد را نشان می‌دهد تا فایل‌های خارج از محدوده به‌اشتباه تهدید تلقی نشوند.",
+                                "Technical details are saved in the report. Quick scan shows a concise summary so out-of-scope files are not mistaken for threats."
+                            ),
+                            color = TextSecondary,
+                            fontSize = 10.sp
+                        )
+                    }
                 }
             }
-            if (report.truncated || report.skippedFiles > 0) {
-                Text(tr(fa, "محدودیت ایمنی اسکن اعمال شد. موارد ردشده: " + report.skippedFiles, "Safety scan limits were applied. Skipped: " + report.skippedFiles), color = ColorWarning, fontSize = 10.sp)
+            if (report.truncated) {
+                Text(
+                    tr(
+                        fa,
+                        "محدودیت پیمایش اعمال شد؛ ممکن است مسیرهایی در این محدوده هنوز فهرست نشده باشند.",
+                        "A traversal limit was reached; some paths in this scope may not have been listed."
+                    ),
+                    color = ColorWarning,
+                    fontSize = 10.sp
+                )
             }
         }
     }
@@ -2874,18 +3041,51 @@ private fun DetailLine(label: String, value: String) {
 @Composable
 private fun SecurityToolsScreen(
     fa: Boolean,
+    threatIntelRefreshGeneration: Int,
     result: ScanResult?,
     protectionEnabled: Boolean,
     onToggleProtection: (Boolean) -> Unit,
     onOpenScan: () -> Unit,
-    onOpenVault: () -> Unit
+    onOpenVault: () -> Unit,
+    onOpenCleaner: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var currentFeed by remember { mutableStateOf(ThreatFeedRuntime.currentFeed(context)) }
+    var currentFeedStatus by remember { mutableStateOf(ThreatFeedRuntime.status(context)) }
+    var currentContentRules by remember { mutableStateOf(ContentRuleBundleRuntime.current(context)) }
+    var currentContentRuleState by remember { mutableStateOf(ContentRuleBundleRuntime.state(context)) }
+    var backgroundFeedError by remember {
+        mutableStateOf(context.getSharedPreferences("threat-feed-status", Context.MODE_PRIVATE).getString("feed_error", null))
+    }
+    var backgroundRulesError by remember {
+        mutableStateOf(context.getSharedPreferences("threat-feed-status", Context.MODE_PRIVATE).getString("content_rules_error", null))
+    }
     var refreshingFeed by remember { mutableStateOf(false) }
     var feedMessage by remember { mutableStateOf<String?>(null) }
     var feedMessageSuccess by remember { mutableStateOf(false) }
+    LaunchedEffect(threatIntelRefreshGeneration) {
+        val snapshot = withContext(Dispatchers.IO) {
+            val feed = runCatching { ThreatFeedRuntime.currentFeed(context) }.getOrNull()
+            val feedStatus = runCatching { ThreatFeedRuntime.status(context) }
+                .getOrElse { com.antivirusalai.intel.ThreatFeedStatus(ThreatFeedFreshness.UNAVAILABLE, "STATUS_READ_FAILED") }
+            val rules = runCatching { ContentRuleBundleRuntime.current(context) }.getOrNull()
+            val rulesState = runCatching { ContentRuleBundleRuntime.state(context) }
+                .getOrDefault(ContentRuleBundleState.INVALID)
+            val preferences = context.getSharedPreferences("threat-feed-status", Context.MODE_PRIVATE)
+            val errors = Pair(
+                preferences.getString("feed_error", null),
+                preferences.getString("content_rules_error", null)
+            )
+            Triple(Pair(feed, feedStatus), Pair(rules, rulesState), errors)
+        }
+        currentFeed = snapshot.first.first
+        currentFeedStatus = snapshot.first.second
+        currentContentRules = snapshot.second.first
+        currentContentRuleState = snapshot.second.second
+        backgroundFeedError = snapshot.third.first
+        backgroundRulesError = snapshot.third.second
+    }
     val fileMonitoringAvailable = DeviceScanEngine.hasBroadStorageAccess(context)
     val legacyStoragePermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -2915,6 +3115,43 @@ private fun SecurityToolsScreen(
             onToggleProtection(true)
         }
     }
+    val nowEpochSeconds = System.currentTimeMillis() / 1000L
+    val activeHashCount = currentFeed?.indicators?.values
+        ?.count { it.expiresAtEpochSeconds > nowEpochSeconds } ?: 0
+    val networkIocCount = currentFeed?.networkIndicators?.size ?: 0
+    val feedIsCurrent = currentFeed != null &&
+        currentFeedStatus.freshness == ThreatFeedFreshness.UP_TO_DATE &&
+        activeHashCount > 0
+    val contentRulesAreCurrent = currentContentRules != null &&
+        currentContentRuleState == ContentRuleBundleState.CURRENT
+    val threatIntelReady = feedIsCurrent && contentRulesAreCurrent && currentFeed?.truncated != true
+    val feedStatusSummary = when {
+        currentFeed?.truncated == true -> tr(fa, "فید محدودشده", "Feed is truncated")
+        currentFeedStatus.freshness == ThreatFeedFreshness.STALE -> tr(fa, "فید هش منقضی شده", "Hash feed is stale")
+        currentFeed != null && activeHashCount == 0 -> tr(fa, "هیچ هش فایل فعالی وجود ندارد", "No active file-hash indicators")
+        feedIsCurrent -> tr(fa, "فید هش معتبر · $activeHashCount هش فعال · $networkIocCount شاخص شبکه (فراداده) · نسخه ${currentFeed?.version}", "Valid hash feed · $activeHashCount active hashes · $networkIocCount network IOCs (metadata only) · v${currentFeed?.version}")
+        else -> tr(fa, "فید هش معتبر در دسترس نیست", "No valid hash feed is available")
+    }
+    val contentRulesSnapshot = currentContentRules
+    val contentRuleStatusSummary = when {
+        currentContentRuleState == ContentRuleBundleState.CURRENT && contentRulesSnapshot != null ->
+            tr(fa, "${contentRulesSnapshot.rules.size} قاعده محتوایی · نسخه ${contentRulesSnapshot.version}", "${contentRulesSnapshot.rules.size} content rules · v${contentRulesSnapshot.version}")
+        currentContentRuleState == ContentRuleBundleState.CURRENT ->
+            tr(fa, "وضعیت فعلی گزارش شد اما بسته قابل خواندن نیست", "Bundle reports current but could not be loaded")
+        currentContentRuleState == ContentRuleBundleState.MISSING ->
+            tr(fa, "قواعد امضاشده نصب نیست", "Signed content rules are not installed")
+        currentContentRuleState == ContentRuleBundleState.EXPIRED ->
+            tr(fa, "قواعد امضاشده منقضی است", "Signed content rules have expired")
+        else -> tr(fa, "قواعد امضاشده نامعتبر است", "Signed content rules are invalid")
+    }
+    val backgroundUpdateErrors = listOfNotNull(
+        backgroundFeedError?.takeIf { it.isNotBlank() }?.let {
+            tr(fa, "خطای دریافت فید هش: ${it.take(140)}", "Hash-feed refresh error: ${it.take(140)}")
+        },
+        backgroundRulesError?.takeIf { it.isNotBlank() }?.let {
+            tr(fa, "خطای دریافت قواعد: ${it.take(140)}", "Content-rule refresh error: ${it.take(140)}")
+        }
+    ).joinToString(" · ")
 
     Column(verticalArrangement = Arrangement.spacedBy(17.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -3015,19 +3252,30 @@ private fun SecurityToolsScreen(
             }
         }
 
-        val feedForDisplay = currentFeed
         Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = SurfaceBase)) {
             Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                    IconArt("database", tint = if (feedForDisplay != null) ColorSuccess else ColorWarning, size = 24.dp)
+                    IconArt("database", tint = if (threatIntelReady) ColorSuccess else ColorWarning, size = 24.dp)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text(tr(fa, "بانک اطلاعات تهدید", "Threat intelligence database"), color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                         Text(
-                            if (feedForDisplay != null) tr(fa, "${feedForDisplay.indicators.size} شاخص معتبر · نسخه ${feedForDisplay.version}", "${feedForDisplay.indicators.size} verified indicators · v${feedForDisplay.version}")
-                            else tr(fa, "هنوز بانک امضاشده معتبری روی دستگاه نیست", "No verified signed feed is installed yet"),
+                            feedStatusSummary,
                             color = TextSecondary,
                             fontSize = 10.sp
                         )
+                        Text(
+                            contentRuleStatusSummary,
+                            color = TextSecondary,
+                            fontSize = 10.sp
+                        )
+                        if (backgroundUpdateErrors.isNotBlank()) {
+                            Text(
+                                backgroundUpdateErrors,
+                                color = ColorWarning,
+                                fontSize = 10.sp,
+                                lineHeight = 14.sp
+                            )
+                        }
                     }
                 }
                 Text(
@@ -3044,11 +3292,52 @@ private fun SecurityToolsScreen(
                             feedMessage = null
                             feedMessageSuccess = false
                             try {
-                                currentFeed = ThreatFeedRuntime.refresh(context)
-                                feedMessage = tr(fa, "بانک تهدید با موفقیت تأیید و به‌روزرسانی شد.", "Threat intelligence was verified and updated.")
-                                feedMessageSuccess = true
-                            } catch (error: Exception) {
-                                feedMessage = error.message ?: tr(fa, "به‌روزرسانی بانک انجام نشد.", "Threat feed refresh failed.")
+                                val feedAttempt = try {
+                                    Result.success(ThreatFeedRuntime.refresh(context))
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (error: Exception) {
+                                    Result.failure(error)
+                                }
+                                val rulesAttempt = try {
+                                    Result.success(ContentRuleBundleRuntime.refresh(context))
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (error: Exception) {
+                                    Result.failure(error)
+                                }
+
+                                currentFeed = ThreatFeedRuntime.currentFeed(context)
+                                currentFeedStatus = ThreatFeedRuntime.status(context)
+                                currentContentRules = ContentRuleBundleRuntime.current(context)
+                                currentContentRuleState = ContentRuleBundleRuntime.state(context)
+                                backgroundFeedError = feedAttempt.exceptionOrNull()?.message?.take(240)
+                                backgroundRulesError = rulesAttempt.exceptionOrNull()?.message?.take(240)
+                                context.getSharedPreferences("threat-feed-status", Context.MODE_PRIVATE).edit()
+                                    .putString("feed_error", backgroundFeedError)
+                                    .putString("content_rules_error", backgroundRulesError)
+                                    .putLong("last_attempted_at", System.currentTimeMillis())
+                                    .apply()
+
+                                val failedUpdates = listOfNotNull(
+                                    feedAttempt.exceptionOrNull()?.message,
+                                    rulesAttempt.exceptionOrNull()?.message
+                                )
+                                when {
+                                    feedAttempt.isSuccess && rulesAttempt.isSuccess -> {
+                                        feedMessage = tr(fa, "فید هش و قواعد محتوایی هر دو تأیید و به‌روزرسانی شدند.", "Both the hash feed and content rules were verified and updated.")
+                                        feedMessageSuccess = true
+                                    }
+                                    feedAttempt.isSuccess || rulesAttempt.isSuccess -> {
+                                        feedMessage = tr(fa, "به‌روزرسانی ناقص بود؛ وضعیت هر دو بانک جداگانه نمایش داده شده است.", "Update was partial; the status of both intelligence stores is shown separately.")
+                                        feedMessageSuccess = false
+                                    }
+                                    else -> {
+                                        feedMessage = failedUpdates.joinToString(" · ").take(240)
+                                            .ifBlank { tr(fa, "به‌روزرسانی بانک‌ها انجام نشد.", "Threat intelligence update failed.") }
+                                        feedMessageSuccess = false
+                                    }
+                                }
                             } finally {
                                 refreshingFeed = false
                             }
@@ -3056,7 +3345,7 @@ private fun SecurityToolsScreen(
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(if (refreshingFeed) tr(fa, "در حال دریافت و بررسی…", "Downloading and verifying…") else tr(fa, "به‌روزرسانی بانک تهدید", "Update threat database"))
+                    Text(if (refreshingFeed) tr(fa, "در حال دریافت و بررسی…", "Downloading and verifying…") else tr(fa, "به‌روزرسانی بانک تهدید و قواعد", "Update threat feed and rules"))
                 }
                 feedMessage?.let {
                     Text(it, color = if (feedMessageSuccess) ColorSuccess else ColorWarning, fontSize = 10.sp, lineHeight = 15.sp)
@@ -3080,6 +3369,14 @@ private fun SecurityToolsScreen(
                 onClick = onOpenScan
             )
         }
+
+        ToolActionTile(
+            modifier = Modifier.fillMaxWidth(),
+            icon = "clean",
+            title = tr(fa, "پاک‌سازی حافظه", "Storage Cleaner"),
+            subtitle = tr(fa, "اسکن حافظه و پاکسازی کنترل‌شده فایل‌ها", "Inspect storage and clean selected files safely"),
+            onClick = onOpenCleaner
+        )
 
         if (result != null) {
             RecentScanCard(fa = fa, result = result, onClick = onOpenScan)
@@ -3132,35 +3429,90 @@ private fun ToolActionTile(
 private fun QuarantineVaultScreen(
     fa: Boolean,
     refreshKey: Int,
-    onDelete: (String) -> Unit
+    onDelete: (String) -> Boolean
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val entries = remember(refreshKey) { QuarantineVault.list(context.applicationContext) }
     var pendingDelete by remember { mutableStateOf<VaultEntry?>(null) }
+    var pendingRestore by remember { mutableStateOf<VaultEntry?>(null) }
+    var restoreInProgress by remember { mutableStateOf(false) }
+    var expandedEntryId by remember { mutableStateOf<String?>(null) }
+
+    val restoreLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { destination ->
+        val entry = pendingRestore
+        pendingRestore = null
+        if (destination != null && entry != null && !restoreInProgress) {
+            restoreInProgress = true
+            scope.launch {
+                try {
+                    QuarantineVault.restoreTo(context.applicationContext, entry.id, destination)
+                    Toast.makeText(
+                        context,
+                        tr(fa, "فایل «${entry.originalName}» پس از بررسی صحت بازیابی شد.", "Restored ${entry.originalName} after integrity verification."),
+                        Toast.LENGTH_LONG
+                    ).show()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    Toast.makeText(
+                        context,
+                        error.message ?: tr(fa, "بازیابی فایل انجام نشد.", "File restoration failed."),
+                        Toast.LENGTH_LONG
+                    ).show()
+                } finally {
+                    restoreInProgress = false
+                }
+            }
+        }
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(15.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
             EyebrowLabel(tr(fa, "فضای ایمن", "SECURE STORAGE"))
             Text(tr(fa, "قرنطینه", "Quarantine"), color = TextPrimary, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-            Text(tr(fa, "فایل‌های قرنطینه‌شده جدا از فایل‌های اصلی نگهداری می‌شوند.", "Quarantined copies are kept separate from their original files."), color = TextSecondary, fontSize = 11.sp)
+            Text(
+                tr(fa, "نسخه‌های رمزنگاری‌شده را بررسی، بازیابی یا حذف کنید.", "Review, restore, or delete encrypted quarantine copies."),
+                color = TextSecondary,
+                fontSize = 11.sp
+            )
         }
 
         Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = SurfaceBase)) {
-            Row(Modifier.fillMaxWidth().padding(15.dp), horizontalArrangement = Arrangement.spacedBy(11.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.fillMaxWidth().padding(15.dp),
+                horizontalArrangement = Arrangement.spacedBy(11.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 IconArt("shield_location", tint = BrandTeal, size = 23.dp)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(tr(fa, "حفاظت از نسخه‌های قرنطینه", "Quarantine protection"), color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                    Text(tr(fa, "حذف نسخه قرنطینه فقط با تأیید شما انجام می‌شود.", "Deleting a quarantined copy always requires your confirmation."), color = TextSecondary, fontSize = 10.sp)
+                    Text(
+                        tr(fa, "بازیابی فقط پس از بررسی اصالت رمزنگاری‌شده انجام می‌شود؛ حذف نیازمند تأیید شماست.", "Restore verifies encrypted integrity; deletion requires your confirmation."),
+                        color = TextSecondary,
+                        fontSize = 10.sp
+                    )
                 }
             }
         }
 
         if (entries.isEmpty()) {
             Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = SurfaceBase)) {
-                Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Column(
+                    Modifier.fillMaxWidth().padding(22.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
                     IconArt("status_shield", tint = ColorSuccess, size = 34.dp)
                     Text(tr(fa, "قرنطینه خالی است", "Quarantine is empty"), color = TextPrimary, fontWeight = FontWeight.Bold)
-                    Text(tr(fa, "در صورت قرنطینه یک فایل، اطلاعات آن اینجا نمایش داده می‌شود.", "Quarantined items will appear here."), color = TextSecondary, fontSize = 11.sp, textAlign = TextAlign.Center)
+                    Text(
+                        tr(fa, "در صورت قرنطینه یک فایل، اطلاعات آن اینجا نمایش داده می‌شود.", "Quarantined items will appear here."),
+                        color = TextSecondary,
+                        fontSize = 11.sp,
+                        textAlign = TextAlign.Center
+                    )
                 }
             }
         } else {
@@ -3169,14 +3521,49 @@ private fun QuarantineVaultScreen(
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                             IconArt("folder", tint = BrandTeal, size = 19.dp)
-                            Text(entry.id.take(8), color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                            Spacer(Modifier.weight(1f))
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(tr(fa, "شناسه ", "Item ") + entry.id.take(8), color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                Text(entry.originalName, color = TextPrimary, fontSize = 11.sp, maxLines = 1)
+                        Text(formatBytes(entry.sizeBytes), color = TextSecondary, fontSize = 10.sp)
+                            }
                             StatusBadge(tr(fa, "قرنطینه", "QUARANTINED"), ColorSuccess)
                         }
-                        Text(tr(fa, "حجم: " + formatBytes(entry.sizeBytes), "Size: " + formatBytes(entry.sizeBytes)), color = TextSecondary, fontSize = 10.sp)
-                        Text("SHA-256  " + entry.sha256.take(20) + "…", color = TextTertiary, fontSize = 9.sp)
-                        OutlinedButton(onClick = { pendingDelete = entry }, modifier = Modifier.align(Alignment.End)) {
-                            Text(tr(fa, "حذف نسخه قرنطینه", "Delete quarantined copy"), color = ColorDanger, fontSize = 10.sp)
+                        if (expandedEntryId == entry.id) {
+                            Text("ID  " + entry.id, color = TextTertiary, fontSize = 9.sp)
+                            Text("SHA-256  " + entry.sha256, color = TextTertiary, fontSize = 9.sp)
+                            entry.mimeType?.let { Text("MIME  $it", color = TextTertiary, fontSize = 9.sp) }
+                            Text(
+                                tr(fa, "مقصد بازیابی را خودتان انتخاب می‌کنید. فایل اصلی فقط در صورتی حذف شده که Android آن را تأیید کرده باشد.", "Choose the restore destination. The original was removed only if Android confirmed its deletion."),
+                                color = TextSecondary,
+                                fontSize = 10.sp
+                            )
+                        } else {
+                            Text("SHA-256  " + entry.sha256.take(20) + "…", color = TextTertiary, fontSize = 9.sp)
+                        }
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedButton(
+                                onClick = { expandedEntryId = if (expandedEntryId == entry.id) null else entry.id },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(tr(fa, "جزئیات", "Details"), color = TextPrimary, fontSize = 10.sp)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    pendingRestore = entry
+                                    restoreLauncher.launch(entry.originalName)
+                                },
+                                enabled = !restoreInProgress,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(tr(fa, "بازیابی", "Restore"), color = BrandTeal, fontSize = 10.sp)
+                            }
+                            OutlinedButton(onClick = { pendingDelete = entry }, enabled = !restoreInProgress) {
+                                Text(tr(fa, "حذف", "Delete"), color = ColorDanger, fontSize = 10.sp)
+                            }
                         }
                     }
                 }
@@ -3189,14 +3576,36 @@ private fun QuarantineVaultScreen(
             onDismissRequest = { pendingDelete = null },
             containerColor = SurfaceRaised,
             title = { Text(tr(fa, "حذف نسخه قرنطینه؟", "Delete quarantined copy?"), color = TextPrimary) },
-            text = { Text(tr(fa, "این کار نسخه رمزنگاری‌شده ذخیره‌شده در قرنطینه را برای همیشه حذف می‌کند. فایل اصلی را بازیابی نمی‌کند.", "This permanently deletes the encrypted quarantine copy. It does not restore or change the original file."), color = TextSecondary) },
+            text = {
+                Text(
+                    tr(fa, "نسخه رمزنگاری‌شده «${entry.originalName}» برای همیشه از قرنطینه حذف می‌شود؛ این کار فایل اصلی را بازیابی یا تغییر نمی‌دهد.", "This permanently deletes the encrypted copy of ${entry.originalName}; it does not restore or change the original file."),
+                    color = TextSecondary
+                )
+            },
             confirmButton = {
-                Button(onClick = { onDelete(entry.id); pendingDelete = null }, colors = ButtonDefaults.buttonColors(containerColor = ColorDanger)) {
+                Button(
+                    onClick = {
+                        val deleted = onDelete(entry.id)
+                        pendingDelete = null
+                        Toast.makeText(
+                            context,
+                            tr(
+                                fa,
+                                if (deleted) "نسخه قرنطینه حذف شد." else "حذف نسخه قرنطینه انجام نشد.",
+                                if (deleted) "Quarantined copy deleted." else "Could not delete the quarantined copy."
+                            ),
+                            Toast.LENGTH_LONG
+                        ).show()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = ColorDanger)
+                ) {
                     Text(tr(fa, "حذف دائمی", "Delete permanently"), color = AppBackground)
                 }
             },
             dismissButton = {
-                OutlinedButton(onClick = { pendingDelete = null }) { Text(tr(fa, "انصراف", "Cancel"), color = TextPrimary) }
+                OutlinedButton(onClick = { pendingDelete = null }) {
+                    Text(tr(fa, "انصراف", "Cancel"), color = TextPrimary)
+                }
             }
         )
     }
@@ -3222,8 +3631,8 @@ private fun StoreScreen(
             title = tr(fa, "پرداخت هنوز فعال نیست", "Checkout is not active"),
             body = tr(
                 fa,
-                "این نسخه کاتالوگ طرح‌ها را نشان می‌دهد. پرداخت Google Play، قیمت‌گذاری منطقه‌ای و مدیریت اشتراک هنوز متصل نشده‌اند؛ هیچ مبلغی دریافت نمی‌شود.",
-                "This version displays the plan catalogue only. Google Play Billing, regional pricing and subscription management are not connected. No payment will be taken."
+                "این نسخه کاتالوگ طرح‌ها را نشان می‌دهد. پرداخت کافه‌بازار، قیمت‌گذاری منطقه‌ای و مدیریت اشتراک هنوز متصل نشده‌اند؛ هیچ مبلغی دریافت نمی‌شود.",
+                "This version displays the plan catalogue only. Cafe Bazaar billing, regional pricing and subscription management are not connected. No payment will be taken."
             ),
             warning = true
         )
@@ -3686,6 +4095,23 @@ private fun IconArt(
                 }
                 line(6f, 21f, 18f, 21f)
             }
+            "clean" -> {
+                // Broom and sparkle mark: immediately recognizable as storage cleanup.
+                line(16.5f, 2.5f, 9f, 15f)
+                path {
+                    moveTo(4f * sx, 14.5f * sy)
+                    lineTo(11f * sx, 18f * sy)
+                    lineTo(8f * sx, 22f * sy)
+                    lineTo(2f * sx, 18f * sy)
+                    close()
+                }
+                line(4f, 18f, 3f, 21f)
+                line(6f, 19f, 5.5f, 22f)
+                line(19f, 4f, 19f, 7f)
+                line(17.5f, 5.5f, 20.5f, 5.5f)
+                line(3f, 4f, 3f, 6f)
+                line(2f, 5f, 4f, 5f)
+            }
             "folder" -> {
                 path {
                     moveTo(2.5f * sx, 6f * sy)
@@ -4019,11 +4445,11 @@ private fun featureTitle(fa: Boolean, feature: String): String = when (feature) 
 }
 
 private fun featureDescription(fa: Boolean, feature: String): String = when (feature) {
-    "quarantine" -> tr(fa, "با تأیید کاربر، نسخه AES-GCM در فضای خصوصی ذخیره و هش آن بررسی می‌شود؛ سپس حذف فایل مبدأ فقط در صورت اجازه Android یا ارائه‌دهنده فایل درخواست می‌شود. موتور ذخیره‌سازی فهرست، بازیابی و حذف را پشتیبانی می‌کند، اما صفحه مدیریتی کامل قرنطینه هنوز در رابط کاربری تکمیل نشده است.", "After user confirmation, an AES-GCM encrypted copy is stored in private app storage and its hash is verified. Source deletion is requested only if Android or the document provider allows it. The storage engine supports listing, restore and deletion, but a complete quarantine-management screen is not yet available in the UI.")
+    "quarantine" -> tr(fa, "نسخه AES-GCM در فضای خصوصی برنامه نگهداری می‌شود. فهرست، نام فایل، اندازه و SHA-256 نمایش داده می‌شود؛ جزئیات، بازیابی پس از احراز اصالت و حذف نسخه رمزنگاری‌شده با تأیید شما در دسترس است. فایل مبدأ فقط در مسیر قرنطینه‌سازی صریح و پس از تأیید نسخه ذخیره‌شده حذف می‌شود.", "AES-GCM encrypted copies are stored in private app storage. The vault lists the original filename, size and SHA-256, and supports details, integrity-verified restore and user-confirmed deletion. The source file is removed only by the explicit quarantine-and-remove operation after its encrypted copy is verified.")
     "vulnerability" -> tr(fa, "این ماژول هنوز نتیجه آسیب‌پذیری واقعی تولید نمی‌کند. مرحله بعدی شامل شناسایی SDKها و کتابخانه‌ها و تطبیق آن‌ها با منابع CVE معتبر است.", "This module does not yet produce vulnerability findings. Next steps include SDK and library inventory mapped to trusted CVE sources.")
     "phishing" -> tr(fa, "بررسی URL با فهرست اعتبار و تحلیل دامنه هنوز متصل نشده است. هیچ لینک یا پیامی در پس‌زمینه خوانده نمی‌شود.", "URL reputation and domain analysis are not connected yet. No links or messages are read in the background.")
     "network" -> tr(fa, "محافظ شبکه هنوز فعال نیست. پیاده‌سازی آن به طراحی شفاف DNS/VPN محلی و بررسی سیاست‌های Android و Google Play نیاز دارد.", "Network protection is not active. Implementation requires transparent local DNS/VPN design and Android/Google Play policy review.")
-    "brain" -> tr(fa, "مسیر اسکن از هش‌های امضاشده، قواعد محتوایی امضاشده، تحلیل ایستای APK/DEX/ELF و امتیازدهی چندنشانه‌ای پشتیبانی می‌کند؛ اما این منابع تا انتشار و نصب بانک تولیدی معتبر فعال نیستند. مدل یادگیری ماشین هنوز NOT_CONFIGURED است و تحلیل رفتاری در sandbox اجرا نمی‌شود.", "The scan pipeline supports signed hash reputation, signed content rules, APK/DEX/ELF static analysis and multi-signal risk scoring. These production intelligence sources remain inactive until a valid feed and rule bundle are published and installed. On-device ML is still NOT_CONFIGURED, and runtime sandbox analysis is not active.")
+    "brain" -> tr(fa, "موتور استنتاج ML به اسکن APK متصل است، اما فایل مدل آموزش‌دیده و ارزیابی‌شده هنوز در برنامه نصب نشده و وضعیت آن NOT_CONFIGURED است. موتور بومی محتوا و آزمون داخلی فعال‌اند؛ بانک امضا و قواعد تولیدی فقط پس از انتشار خوراک‌های امضاشده و پذیرش موفق دستگاه فعال می‌شوند. تحلیل رفتاری sandbox اجرا نمی‌شود.", "The ML inference path is integrated into APK scanning, but no trained and independently evaluated model artifact is packaged, so its state remains NOT_CONFIGURED. The native content engine and its self-test are present; production hash signatures and content rules become active only after signed feeds are published and successfully accepted by the app. Dynamic sandbox analysis is not active.")
     "selfdefense" -> tr(fa, "برنامه از تنظیمات پایه مانند غیرفعال‌بودن cleartext و backup استفاده می‌کند. پایش یکپارچگی زمان اجرا و دفاع در برابر دست‌کاری هنوز نیازمند توسعه و آزمون است.", "The app uses baseline controls such as disabled cleartext traffic and backup. Runtime integrity and anti-tamper monitoring still require implementation and testing.")
     "permissions" -> tr(fa, "اسکن سریع مسیرهای رایج حافظه را بررسی می‌کند. اسکن عمیق با اجازه مدیریت همه فایل‌ها، حافظه اشتراکی و APK برنامه‌های نصب‌شده را بررسی می‌کند؛ داده خصوصی برنامه‌های دیگر، Android/data و Android/obb قابل‌دسترسی نیستند.", "Quick scan checks common storage locations. Deep scan uses user-approved All files access to inspect shared storage and installed-app APKs; other apps’ private data, Android/data and Android/obb remain inaccessible.")
     else -> tr(fa, "ایمیل پشتیبانی رسمی: $SUPPORT_EMAIL", "Official support email: $SUPPORT_EMAIL")
