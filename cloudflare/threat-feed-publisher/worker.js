@@ -1,25 +1,9 @@
-const SOURCE = "https://raw.githubusercontent.com/0xDanielLopez/TweetFeed/master/";
+const API_URL = "https://api.tweetfeed.live/v1/week/sha256/malware";
 const DAY = 86400;
 const MAX_ENTRIES = 16000;
-const VALID_TAG = /(^|\s)#(malware|ransomware|trojan|virus|infostealer|backdoor)(\s|$)/i;
 const KEY_ID = "alai-release-2026b";
+const VALID_TAG = /(?:^|[\s,#])#?(?:malware|ransomware|trojan|virus|infostealer|backdoor)(?:$|[\s,#])/i;
 
-function csvRow(line) {
-  const fields = [];
-  let value = "";
-  let quoted = false;
-  for (let i = 0; i < line.length; i++) {
-    const c = line[i];
-    if (c === '"') {
-      if (quoted && line[i + 1] === '"') { value += '"'; i++; }
-      else quoted = !quoted;
-    } else if (c === "," && !quoted) {
-      fields.push(value); value = "";
-    } else value += c;
-  }
-  fields.push(value);
-  return fields;
-}
 function toBase64(bytes) {
   let binary = "";
   for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
@@ -47,39 +31,76 @@ function toDerSignature(raw) {
   out[0] = 0x30; out[1] = body.length; out.set(body, 2);
   return out;
 }
-async function collect(now) {
-  const byHash = new Map();
-  for (let age = 0; age < 7; age++) {
-    const date = new Date((now - age * DAY) * 1000);
-    const y = date.getUTCFullYear();
-    const m = String(date.getUTCMonth() + 1).padStart(2, "0");
-    const d = String(date.getUTCDate()).padStart(2, "0");
-    const path = y + "/" + y + m + "/" + y + m + d + ".csv";
-    const response = await fetch(SOURCE + path, {
-      headers: { "accept": "text/csv", "user-agent": "ANTIVIRUS-AL-AI-threat-feed/1.0" },
-      cf: { cacheTtl: 0 }
-    });
-    if (!response.ok) throw new Error("TweetFeed source unavailable for " + path + ": HTTP " + response.status);
-    const text = await response.text();
-    if (!text || text.length > 4 * 1024 * 1024) throw new Error("TweetFeed source size invalid for " + path);
-    const lines = text.split(/\r?\n/).filter(Boolean);
-    if (lines.length < 2) throw new Error("TweetFeed source file incomplete: " + path);
-    for (const line of lines) {
-      const row = csvRow(line);
-      if ((row[2] || "").toLowerCase() !== "sha256" || !/^[a-f0-9]{64}$/i.test(row[3] || "")) continue;
-      if (!VALID_TAG.test(row[4] || "")) continue;
-      const seen = Math.floor(Date.parse((row[0] || "").replace(" ", "T") + "Z") / 1000);
-      if (!Number.isFinite(seen) || seen <= 0 || seen > now + 300 || now - seen > 7 * DAY) continue;
-      const hash = row[3].toLowerCase();
-      const old = byHash.get(hash);
-      if (!old) byHash.set(hash, { hash, firstSeen: seen, lastSeen: seen });
-      else {
-        old.firstSeen = Math.min(old.firstSeen, seen);
-        old.lastSeen = Math.max(old.lastSeen, seen);
-      }
+function extractRows(root) {
+  if (Array.isArray(root)) return root;
+  if (root && typeof root === "object") {
+    for (const key of ["data", "iocs", "results", "items", "indicators"]) {
+      if (Array.isArray(root[key])) return root[key];
     }
   }
-  if (!byHash.size) throw new Error("No eligible current malware SHA-256 indicators; refusing empty publication");
+  throw new Error("TweetFeed API response shape is unsupported");
+}
+function timestampSeconds(value) {
+  if (typeof value === "number" && Number.isFinite(value)) return Math.floor(value > 1000000000000 ? value / 1000 : value);
+  if (typeof value === "string" && value.trim()) {
+    const n = Number(value);
+    if (Number.isFinite(n) && n > 0) return Math.floor(n > 1000000000000 ? n / 1000 : n);
+    const parsed = Date.parse(value);
+    if (Number.isFinite(parsed)) return Math.floor(parsed / 1000);
+  }
+  return 0;
+}
+async function loadSource(env, now) {
+  const cached = await env.DB.prepare(
+    "SELECT etag, last_modified, body FROM threat_feed_source_state WHERE id = 1"
+  ).first();
+  const headers = new Headers({
+    "accept": "application/json",
+    "user-agent": "ANTIVIRUS-AL-AI-threat-feed/1.0"
+  });
+  if (cached && cached.etag) headers.set("if-none-match", cached.etag);
+  if (cached && cached.last_modified) headers.set("if-modified-since", cached.last_modified);
+  const response = await fetch(API_URL, { headers });
+  let bodyText;
+  if (response.status === 304) {
+    if (!cached || typeof cached.body !== "string") throw new Error("TweetFeed returned 304 without a cached body");
+    bodyText = cached.body;
+  } else {
+    if (!response.ok) throw new Error("TweetFeed API returned HTTP " + response.status);
+    bodyText = await response.text();
+    if (!bodyText || bodyText.length > 4 * 1024 * 1024) throw new Error("TweetFeed API response size is invalid");
+    JSON.parse(bodyText);
+    const etag = response.headers.get("etag");
+    const lastModified = response.headers.get("last-modified");
+    const saved = await env.DB.prepare(
+      "INSERT OR REPLACE INTO threat_feed_source_state(id, etag, last_modified, body, updated_at) VALUES(1, ?, ?, ?, ?)"
+    ).bind(etag, lastModified, bodyText, now).run();
+    if (!saved.success) throw new Error("Could not persist TweetFeed API cache");
+  }
+  return extractRows(JSON.parse(bodyText));
+}
+async function collect(env, now) {
+  const sourceRows = await loadSource(env, now);
+  const byHash = new Map();
+  for (const row of sourceRows) {
+    if (!row || typeof row !== "object") continue;
+    const type = String(row.type || row.ioc_type || row.indicator_type || "sha256").toLowerCase();
+    if (type !== "sha256" && type !== "sha256_hash") continue;
+    const value = String(row.value || row.ioc || row.indicator || row.sha256 || row.hash || "").toLowerCase();
+    if (!/^[a-f0-9]{64}$/.test(value)) continue;
+    const rawTags = row.tags || row.tag || row.labels || "";
+    const tags = Array.isArray(rawTags) ? rawTags.join(" ") : String(rawTags);
+    if (!VALID_TAG.test(tags)) continue;
+    const seen = timestampSeconds(row.date || row.first_seen || row.firstSeen || row.timestamp || row.created_at);
+    if (!seen || seen > now + 300 || now - seen > 7 * DAY) continue;
+    const old = byHash.get(value);
+    if (!old) byHash.set(value, { hash: value, firstSeen: seen, lastSeen: seen });
+    else {
+      old.firstSeen = Math.min(old.firstSeen, seen);
+      old.lastSeen = Math.max(old.lastSeen, seen);
+    }
+  }
+  if (!byHash.size) throw new Error("TweetFeed API returned no eligible malware SHA-256 indicators; refusing empty publication");
   let list = [...byHash.values()].sort((a, b) => a.hash.localeCompare(b.hash));
   const truncated = list.length > MAX_ENTRIES;
   list = list.slice(0, MAX_ENTRIES);
@@ -88,7 +109,7 @@ async function collect(now) {
 async function publish(env) {
   const now = Math.floor(Date.now() / 1000);
   const expires = now + 48 * 3600;
-  const { list, truncated } = await collect(now);
+  const { list, truncated } = await collect(env, now);
   const previous = await env.DB.prepare("SELECT MAX(version) AS version FROM signed_feeds").first();
   const version = Math.max(now, Number(previous && previous.version || 0) + 1);
   const lines = [
@@ -137,7 +158,8 @@ export default {
       return Response.json({
         service: "ANTIVIRUS-AL-AI threat publisher",
         schedule: "hourly",
-        source: "TweetFeed daily CC0 CSV",
+        source: API_URL,
+        cache: "If-None-Match / If-Modified-Since",
         classification: "SUSPICIOUS"
       });
     }
