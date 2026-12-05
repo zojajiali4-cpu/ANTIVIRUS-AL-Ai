@@ -8,10 +8,12 @@ import java.util.Locale
  * candidates; they never authorize deletion by themselves.
  */
 internal object CleanerPolicy {
-    private val temporaryExtensions = setOf(
-        "tmp", "temp", "part", "crdownload", "cache", "download"
+    // Only generic scratch extensions are eligible for the optional bulk-selection shortcut.
+    // Download fragments and files named "cache" can still be active or valuable.
+    private val temporaryExtensions = setOf("tmp", "temp")
+    private val reviewOnlyExtensions = setOf(
+        "part", "crdownload", "cache", "download", "log", "bak", "old"
     )
-    private val reviewOnlyExtensions = setOf("log", "bak", "old")
 
     fun isLikelyTemporaryName(name: String): Boolean =
         extensionOf(name) in temporaryExtensions
