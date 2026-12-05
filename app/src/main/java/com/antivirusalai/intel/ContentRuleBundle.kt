@@ -36,9 +36,6 @@ object ContentRuleBundleParser {
     const val MAX_PATTERN_BYTES = 256
     const val MAX_TOTAL_PATTERN_BYTES = 64 * 1024 - 30 // reserve space for the built-in self-test pattern
     const val MAX_VALIDITY_SECONDS = 14L * 24L * 60L * 60L
-    private const val KEY_ID = "alai-release-2026"
-    private const val PUBLIC_KEY_B64 =
-        "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEM1szM5WLCBP0KDTXsrVfBdPxErB4sVo4mhY+duhjfDP5MwASTx0pLor3mSL7dLRwX/gZpi6odLquz/BfIGSafg=="
     private val idPattern = Regex("[A-Za-z0-9._-]{1,64}")
     private val familyPattern = Regex("[A-Z0-9][A-Z0-9._-]{0,79}")
     private val sourcePattern = Regex("[A-Z0-9][A-Z0-9._-]{0,79}")
@@ -68,7 +65,7 @@ object ContentRuleBundleParser {
         val payload = lines.dropLast(1).joinToString("\n", postfix = "\n").toByteArray(StandardCharsets.UTF_8)
         val keyId = lines[1].removePrefix("key_id=").takeIf { lines[1].startsWith("key_id=") }
             ?: throw IllegalArgumentException("Missing key ID.")
-        require(keyId == KEY_ID) { "Untrusted rule-bundle key ID." }
+        require(keyId == ThreatFeedReleaseTrustAnchor.KEY_ID) { "Untrusted rule-bundle key ID." }
         val version = parsePositive(lines[2], "version=")
         val issued = parsePositive(lines[3], "issued_at=")
         val expires = parsePositive(lines[4], "expires_at=")
@@ -77,7 +74,7 @@ object ContentRuleBundleParser {
         require(expires > nowEpochSeconds && expires > issued) { "Rule bundle is expired or has invalid dates." }
         require(expires - issued <= MAX_VALIDITY_SECONDS) { "Rule bundle validity exceeds policy." }
 
-        val publicKey = EcdsaP256KeyringVerifier.decodeX509PublicKey(PUBLIC_KEY_B64)
+        val publicKey = ThreatFeedReleaseTrustAnchor.publicKey
         val verifier = Signature.getInstance("SHA256withECDSA")
         verifier.initVerify(publicKey)
         verifier.update(payload)
