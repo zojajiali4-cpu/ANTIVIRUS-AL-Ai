@@ -1,6 +1,7 @@
 package com.antivirusalai
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
@@ -3131,9 +3132,10 @@ private fun SecurityToolsScreen(
         feedIsCurrent -> tr(fa, "فید هش معتبر · $activeHashCount هش فعال · $networkIocCount شاخص شبکه (فراداده) · نسخه ${currentFeed?.version}", "Valid hash feed · $activeHashCount active hashes · $networkIocCount network IOCs (metadata only) · v${currentFeed?.version}")
         else -> tr(fa, "فید هش معتبر در دسترس نیست", "No valid hash feed is available")
     }
+    val contentRulesSnapshot = currentContentRules
     val contentRuleStatusSummary = when {
-        currentContentRuleState == ContentRuleBundleState.CURRENT && currentContentRules != null ->
-            tr(fa, "${currentContentRules.rules.size} قاعده محتوایی · نسخه ${currentContentRules.version}", "${currentContentRules.rules.size} content rules · v${currentContentRules.version}")
+        currentContentRuleState == ContentRuleBundleState.CURRENT && contentRulesSnapshot != null ->
+            tr(fa, "${contentRulesSnapshot.rules.size} قاعده محتوایی · نسخه ${contentRulesSnapshot.version}", "${contentRulesSnapshot.rules.size} content rules · v${contentRulesSnapshot.version}")
         currentContentRuleState == ContentRuleBundleState.CURRENT ->
             tr(fa, "وضعیت فعلی گزارش شد اما بسته قابل خواندن نیست", "Bundle reports current but could not be loaded")
         currentContentRuleState == ContentRuleBundleState.MISSING ->
