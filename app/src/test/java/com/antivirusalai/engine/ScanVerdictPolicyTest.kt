@@ -23,6 +23,17 @@ class ScanVerdictPolicyTest {
     }
 
     @Test
+    fun aFeedWithNoActiveFileHashIndicatorsCannotProduceNoMatch() {
+        // The scanner maps an empty/fully-expired SHA-256 set to unavailable
+        // hash coverage, even when the signed envelope itself is still current.
+        assertFalse(
+            ScanVerdictPolicy.canDeclareNoKnownIndicator(
+                fullyCovered.copy(threatFeedAvailable = false)
+            )
+        )
+    }
+
+    @Test
     fun unavailableOrStaleOrTruncatedThreatFeedNeverProducesNegativeVerdict() {
         assertFalse(ScanVerdictPolicy.canDeclareNoKnownIndicator(fullyCovered.copy(threatFeedAvailable = false)))
         assertFalse(ScanVerdictPolicy.canDeclareNoKnownIndicator(fullyCovered.copy(threatFeedFresh = false)))
