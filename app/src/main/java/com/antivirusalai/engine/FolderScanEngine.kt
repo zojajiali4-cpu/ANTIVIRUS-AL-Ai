@@ -288,6 +288,9 @@ object FolderScanEngine {
         var matchedCount = 0
         val coverage = ScanCoverageAccumulator()
         val pendingUnknownCases = mutableListOf<UnknownFileCase>()
+        // Use one verified intelligence snapshot for the whole selected-folder scan,
+        // matching the device-wide scanner and avoiding repeated disk parsing per file.
+        val batchContext = ScanEngine.prepareBatchContext(context.applicationContext)
 
         fun flushUnknownCases() {
             if (pendingUnknownCases.isEmpty()) return
@@ -320,7 +323,8 @@ object FolderScanEngine {
                 val result = ScanEngine.scan(
                     context.applicationContext,
                     candidate.uri,
-                    persistUnknownCase = false
+                    persistUnknownCase = false,
+                    batchContext = batchContext
                 )
                 result.unknownFileCase?.let(pendingUnknownCases::add)
                 if (pendingUnknownCases.size >= UNKNOWN_CASE_BATCH_SIZE) flushUnknownCases()
