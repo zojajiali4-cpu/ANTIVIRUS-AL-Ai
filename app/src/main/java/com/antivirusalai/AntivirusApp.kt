@@ -3053,6 +3053,12 @@ private fun SecurityToolsScreen(
     var currentFeedStatus by remember { mutableStateOf(ThreatFeedRuntime.status(context)) }
     var currentContentRules by remember { mutableStateOf(ContentRuleBundleRuntime.current(context)) }
     var currentContentRuleState by remember { mutableStateOf(ContentRuleBundleRuntime.state(context)) }
+    var backgroundFeedError by remember {
+        mutableStateOf(context.getSharedPreferences("threat-feed-status", Context.MODE_PRIVATE).getString("feed_error", null))
+    }
+    var backgroundRulesError by remember {
+        mutableStateOf(context.getSharedPreferences("threat-feed-status", Context.MODE_PRIVATE).getString("content_rules_error", null))
+    }
     var refreshingFeed by remember { mutableStateOf(false) }
     var feedMessage by remember { mutableStateOf<String?>(null) }
     var feedMessageSuccess by remember { mutableStateOf(false) }
@@ -3064,12 +3070,19 @@ private fun SecurityToolsScreen(
             val rules = runCatching { ContentRuleBundleRuntime.current(context) }.getOrNull()
             val rulesState = runCatching { ContentRuleBundleRuntime.state(context) }
                 .getOrDefault(ContentRuleBundleState.INVALID)
-            Pair(Pair(feed, feedStatus), Pair(rules, rulesState))
+            val preferences = context.getSharedPreferences("threat-feed-status", Context.MODE_PRIVATE)
+            val errors = Pair(
+                preferences.getString("feed_error", null),
+                preferences.getString("content_rules_error", null)
+            )
+            Triple(Pair(feed, feedStatus), Pair(rules, rulesState), errors)
         }
         currentFeed = snapshot.first.first
         currentFeedStatus = snapshot.first.second
         currentContentRules = snapshot.second.first
         currentContentRuleState = snapshot.second.second
+        backgroundFeedError = snapshot.third.first
+        backgroundRulesError = snapshot.third.second
     }
     val fileMonitoringAvailable = DeviceScanEngine.hasBroadStorageAccess(context)
     val legacyStoragePermissionLauncher = rememberLauncherForActivityResult(
@@ -3127,6 +3140,14 @@ private fun SecurityToolsScreen(
             tr(fa, "قواعد امضاشده منقضی است", "Signed content rules have expired")
         else -> tr(fa, "قواعد امضاشده نامعتبر است", "Signed content rules are invalid")
     }
+    val backgroundUpdateErrors = listOfNotNull(
+        backgroundFeedError?.takeIf { it.isNotBlank() }?.let {
+            tr(fa, "خطای دریافت فید هش: ${it.take(140)}", "Hash-feed refresh error: ${it.take(140)}")
+        },
+        backgroundRulesError?.takeIf { it.isNotBlank() }?.let {
+            tr(fa, "خطای دریافت قواعد: ${it.take(140)}", "Content-rule refresh error: ${it.take(140)}")
+        }
+    ).joinToString(" · ")
 
     Column(verticalArrangement = Arrangement.spacedBy(17.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -3243,6 +3264,14 @@ private fun SecurityToolsScreen(
                             color = TextSecondary,
                             fontSize = 10.sp
                         )
+                        if (backgroundUpdateErrors.isNotBlank()) {
+                            Text(
+                                backgroundUpdateErrors,
+                                color = ColorWarning,
+                                fontSize = 10.sp,
+                                lineHeight = 14.sp
+                            )
+                        }
                     }
                 }
                 Text(
@@ -3278,6 +3307,13 @@ private fun SecurityToolsScreen(
                                 currentFeedStatus = ThreatFeedRuntime.status(context)
                                 currentContentRules = ContentRuleBundleRuntime.current(context)
                                 currentContentRuleState = ContentRuleBundleRuntime.state(context)
+                                backgroundFeedError = feedAttempt.exceptionOrNull()?.message?.take(240)
+                                backgroundRulesError = rulesAttempt.exceptionOrNull()?.message?.take(240)
+                                context.getSharedPreferences("threat-feed-status", Context.MODE_PRIVATE).edit()
+                                    .putString("feed_error", backgroundFeedError)
+                                    .putString("content_rules_error", backgroundRulesError)
+                                    .putLong("last_attempted_at", System.currentTimeMillis())
+                                    .apply()
 
                                 val failedUpdates = listOfNotNull(
                                     feedAttempt.exceptionOrNull()?.message,
