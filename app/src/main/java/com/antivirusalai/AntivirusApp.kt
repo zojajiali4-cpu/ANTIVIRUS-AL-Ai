@@ -108,6 +108,9 @@ import com.antivirusalai.intel.ContentRuleBundleRuntime
 import com.antivirusalai.intel.ContentRuleBundleState
 import com.antivirusalai.intel.ThreatFeedFreshness
 import com.antivirusalai.intel.ThreatFeedRuntime
+import com.antivirusalai.intel.ThreatFeedScheduler
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.antivirusalai.remediation.VaultEntry
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -178,6 +181,19 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
     var showAbout by remember { mutableStateOf(false) }
     var vaultRefresh by remember { mutableStateOf(0) }
     var protectionEnabled by remember { mutableStateOf(ProtectionRuntime.isEnabled(context)) }
+    var threatIntelRefreshGeneration by remember { mutableStateOf(0) }
+    val threatIntelPreferences = remember(context) {
+        context.getSharedPreferences("threat-feed-status", Context.MODE_PRIVATE)
+    }
+    DisposableEffect(threatIntelPreferences) {
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == "last_attempted_at") threatIntelRefreshGeneration++
+        }
+        threatIntelPreferences.registerOnSharedPreferenceChangeListener(listener)
+        onDispose {
+            threatIntelPreferences.unregisterOnSharedPreferenceChangeListener(listener)
+        }
+    }
     val fa = language == "fa"
 
     val refreshProtectionService: () -> Unit = {
@@ -580,6 +596,7 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
                         when (activeTab) {
                             MainTab.HOME.key -> DashboardScreen(
                                 fa = fa,
+                                threatIntelRefreshGeneration = threatIntelRefreshGeneration,
                                 scanning = scanning,
                                 result = scanResult,
                                 batchReport = batchReport,
@@ -624,6 +641,7 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
 
                             MainTab.TOOLS.key -> SecurityToolsScreen(
                                 fa = fa,
+                                threatIntelRefreshGeneration = threatIntelRefreshGeneration,
                                 result = scanResult,
                                 protectionEnabled = protectionEnabled,
                                 onToggleProtection = toggleProtection,
@@ -1146,6 +1164,7 @@ private data class NavItem(val tab: MainTab, val icon: String, val label: String
 @Composable
 private fun DashboardScreen(
     fa: Boolean,
+    threatIntelRefreshGeneration: Int,
     scanning: Boolean,
     result: ScanResult?,
     batchReport: FolderScanReport?,
@@ -3013,6 +3032,7 @@ private fun DetailLine(label: String, value: String) {
 @Composable
 private fun SecurityToolsScreen(
     fa: Boolean,
+    threatIntelRefreshGeneration: Int,
     result: ScanResult?,
     protectionEnabled: Boolean,
     onToggleProtection: (Boolean) -> Unit,
@@ -3029,6 +3049,21 @@ private fun SecurityToolsScreen(
     var refreshingFeed by remember { mutableStateOf(false) }
     var feedMessage by remember { mutableStateOf<String?>(null) }
     var feedMessageSuccess by remember { mutableStateOf(false) }
+    LaunchedEffect(threatIntelRefreshGeneration) {
+        val snapshot = withContext(Dispatchers.IO) {
+            val feed = runCatching { ThreatFeedRuntime.currentFeed(context) }.getOrNull()
+            val feedStatus = runCatching { ThreatFeedRuntime.status(context) }
+                .getOrElse { com.antivirusalai.intel.ThreatFeedStatus(ThreatFeedFreshness.UNAVAILABLE, "STATUS_READ_FAILED") }
+            val rules = runCatching { ContentRuleBundleRuntime.current(context) }.getOrNull()
+            val rulesState = runCatching { ContentRuleBundleRuntime.state(context) }
+                .getOrDefault(ContentRuleBundleState.INVALID)
+            Triple(Pair(feed, feedStatus), Pair(rules, rulesState), Unit)
+        }
+        currentFeed = snapshot.first.first
+        currentFeedStatus = snapshot.first.second
+        currentContentRules = snapshot.second.first
+        currentContentRuleState = snapshot.second.second
+    }
     val fileMonitoringAvailable = DeviceScanEngine.hasBroadStorageAccess(context)
     val legacyStoragePermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
