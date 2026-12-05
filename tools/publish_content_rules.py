@@ -15,7 +15,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
 PUBLIC_KEY_B64 = (
-    "MFkwEwYHKoZIzj0DAQcDQgAER2XlnuJWF1RprDGwOJMHc13H3ivIeku19Bl/PFRh7n26WAMsY83+G8UuKfDCwpvT1Yj4v0kqkDlhau7Q14IhnQ=="
+    "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAER2XlnuJWF1RprDGwOJMHc13H3ivIeku19Bl/PFRh7n26WAMsY83+G8UuKfDCwpvT1Yj4v0kqkDlhau7Q14IhnQ=="
 )
 KEY_ID = "alai-release-2026b"
 HEADER = "ALAI-CONTENT-RULES/2"
