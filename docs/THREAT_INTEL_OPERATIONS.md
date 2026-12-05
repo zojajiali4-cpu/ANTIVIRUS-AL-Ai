@@ -35,7 +35,7 @@ A truncated feed is useful intelligence but has incomplete coverage. The app mus
 
 Availability of an API endpoint does not itself grant permission for commercial use, caching, redistribution, or inclusion in a paid antivirus product. The repository owner must independently confirm the current terms and required plan/authorization for **each** source before activating it in a commercial release. The workflow approval variables are operator attestations only; they are not provider approval or legal advice.
 
-MalwareBazaar/ThreatFox and URLhaus have separate approval gates in the publisher. Feodo Tracker terms must also be checked before commercial redistribution. Keep a source disabled if the required permission is uncertain.
+MalwareBazaar/ThreatFox and URLhaus have separate approval gates in the publisher. Feodo Tracker terms must also be checked before commercial redistribution. Its adapter is disabled by default and the publisher now refuses to ingest it unless both `ALAI_ENABLE_FEODO_TRACKER=true` and `ALAI_FEODO_TRACKER_COMMERCIAL_USE_APPROVED=true` are explicitly set. Keep a source disabled if the required permission is uncertain.
 
 ## GitHub Actions secrets
 
@@ -47,7 +47,7 @@ MalwareBazaar/ThreatFox and URLhaus have separate approval gates in the publishe
 | `ALAI_FEED_SIGNING_KEY_PEM` | ECDSA P-256 private signing key matching the Android-pinned public key |
 | `ALAI_ABUSECH_COMMERCIAL_USE_APPROVED` | Operator attestation only after MalwareBazaar/ThreatFox terms are confirmed |
 | `ALAI_URLHAUS_COMMERCIAL_USE_APPROVED` | Separate operator attestation only after URLhaus terms are confirmed |
-| `ALAI_ENABLE_FEODO_TRACKER` | Enables/disables Feodo Tracker ingestion; do not enable for commercial redistribution until terms are confirmed |
+| `ALAI_ENABLE_FEODO_TRACKER` | Enables/disables Feodo Tracker ingestion; defaults to disabled when unset |\n| `ALAI_FEODO_TRACKER_COMMERCIAL_USE_APPROVED` | Separate operator attestation only after Feodo Tracker commercial redistribution terms are confirmed |
 
 Never put a private signing key or provider credential in source code, the APK, an issue, a log, or a chat message.
 
