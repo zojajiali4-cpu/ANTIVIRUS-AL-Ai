@@ -142,6 +142,9 @@ fun CleanerScreen(fa: Boolean, onBack: () -> Unit) {
     var deleting by remember { mutableStateOf(false) }
     var showDeleteConfirmation by remember { mutableStateOf(false) }
     var cacheBytesCleared by remember { mutableStateOf<Long?>(null) }
+    var cacheBytesEstimate by remember { mutableStateOf<Long?>(null) }
+    var showCacheConfirmation by remember { mutableStateOf(false) }
+    var storageStatsRevision by remember { mutableStateOf(0) }
     var message by remember { mutableStateOf<String?>(null) }
     var visibleLimit by remember { mutableStateOf(CLEANER_PREVIEW_COUNT) }
 
@@ -193,7 +196,7 @@ fun CleanerScreen(fa: Boolean, onBack: () -> Unit) {
         ?.map { it.id }
         ?.toSet()
         ?: emptySet()
-    val storageStats = remember(hasBroadAccess) {
+    val storageStats = remember(hasBroadAccess, storageStatsRevision) {
         if (hasBroadAccess) readCleanerStorageStats() else null
     }
 
@@ -219,8 +222,8 @@ fun CleanerScreen(fa: Boolean, onBack: () -> Unit) {
                 selectedIds = emptySet()
                 message = if (result.truncated) {
                     cleanerTr(fa,
-                        "بررسی به سقف ایمنی رسید؛ نتیجه ناقص است و همه فایل‌ها بررسی نشده‌اند.",
-                        "The safety limit was reached; this result is partial and not every file was inspected.")
+                        "بررسی ناقص است؛ به‌دلیل محدودیت ایمنی یا دسترسی، همه مسیرها بررسی نشده‌اند.",
+                        "The scan is partial; safety or access limits prevented every path from being inspected.")
                 } else {
                     cleanerTr(fa, "بررسی کامل شد. موارد پیشنهادی را بازبینی کن.",
                         "Inspection completed. Review the suggested items.")
@@ -395,17 +398,23 @@ fun CleanerScreen(fa: Boolean, onBack: () -> Unit) {
                 OutlinedButton(
                     onClick = {
                         scope.launch {
-                            val deletedBytes = withContext(Dispatchers.IO) {
-                                clearOwnAppCache(context)
+                            deleting = true
+                            val estimate = withContext(Dispatchers.IO) {
+                                estimateOwnAppCache(context)
                             }
-                            cacheBytesCleared = deletedBytes
-                            message = cleanerTr(fa, "پاک‌سازی Cache برنامه انجام شد.",
-                                "The app cache cleanup finished.")
+                            deleting = false
+                            cacheBytesEstimate = estimate
+                            if (estimate > 0L) {
+                                showCacheConfirmation = true
+                            } else {
+                                message = cleanerTr(fa, "Cache موقتی برای پاک‌سازی پیدا نشد.",
+                                    "No temporary app cache was found to clear.")
+                            }
                         }
                     },
                     enabled = !scanning && !deleting,
                     modifier = Modifier.fillMaxWidth()
-                ) { Text(cleanerTr(fa, "پاک‌سازی Cache برنامه", "Clear app cache")) }
+                ) { Text(cleanerTr(fa, "بررسی و پاک‌سازی Cache", "Review and clear app cache")) }
                 cacheBytesCleared?.let {
                     Text(
                         cleanerTr(fa, "حجم پاک‌شده: ${formatCleanerBytes(it)}",
@@ -491,7 +500,7 @@ fun CleanerScreen(fa: Boolean, onBack: () -> Unit) {
                         Text(
                             cleanerTr(fa,
                                 "موارد ردشده/غیرقابل‌دسترسی: ${result.issues} · محدودیت اعمال‌شده: ${if (result.truncated) "بله" else "خیر"}",
-                                "Skipped/inaccessible entries: ${result.issues} · Safety limit reached: ${result.truncated}"),
+                                "Skipped/inaccessible entries: ${result.issues} · Partial coverage: ${result.truncated}"),
                             color = CleanerWarning, fontSize = 10.sp
                         )
                     }
@@ -643,6 +652,7 @@ fun CleanerScreen(fa: Boolean, onBack: () -> Unit) {
                                 old.copy(candidates = old.candidates.filterNot { deletedIds.contains(it.id) })
                             }
                             selectedIds = selectedIds - deletedIds
+                            storageStatsRevision++
                             deleting = false
                             message = cleanerTr(fa,
                                 "${deletedIds.size} فایل حذف شد؛ ${failed} مورد حذف نشد. حجم آزادشده برآوردی است.",
@@ -653,6 +663,51 @@ fun CleanerScreen(fa: Boolean, onBack: () -> Unit) {
             },
             dismissButton = {
                 TextButton(onClick = { showDeleteConfirmation = false }) {
+                    Text(cleanerTr(fa, "انصراف", "Cancel"))
+                }
+            }
+        )
+    }
+
+    if (showCacheConfirmation) {
+        val estimatedBytes = cacheBytesEstimate ?: 0L
+        AlertDialog(
+            onDismissRequest = { showCacheConfirmation = false },
+            title = { Text(cleanerTr(fa, "تأیید پاک‌سازی Cache", "Confirm app cache cleanup")) },
+            text = {
+                Text(
+                    cleanerTr(
+                        fa,
+                        "حدود ${formatCleanerBytes(estimatedBytes)} دادهٔ موقت متعلق به خود ANTIVIRUS AL AI پیدا شد. فقط Cache داخلی برنامه پاک می‌شود؛ تنظیمات، قرنطینه، بانک قوانین و گزارش‌ها حذف نمی‌شوند. ادامه می‌دهی؟",
+                        "About ${formatCleanerBytes(estimatedBytes)} of temporary data belonging to ANTIVIRUS AL AI was found. Only this app's cache will be cleared; settings, quarantine, rule databases and reports are preserved. Continue?"
+                    )
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !deleting && !scanning,
+                    onClick = {
+                        showCacheConfirmation = false
+                        scope.launch {
+                            deleting = true
+                            val deletedBytes = withContext(Dispatchers.IO) {
+                                runCatching { clearOwnAppCache(context) }.getOrDefault(0L)
+                            }
+                            cacheBytesCleared = deletedBytes
+                            cacheBytesEstimate = null
+                            storageStatsRevision++
+                            deleting = false
+                            message = cleanerTr(
+                                fa,
+                                "پاک‌سازی Cache داخلی انجام شد؛ حجم دادهٔ حذف‌شده حدود ${formatCleanerBytes(deletedBytes)} است.",
+                                "App cache cleanup finished; the deleted data size is approximately ${formatCleanerBytes(deletedBytes)}."
+                            )
+                        }
+                    }
+                ) { Text(cleanerTr(fa, "پاک‌سازی", "Clear cache")) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCacheConfirmation = false }) {
                     Text(cleanerTr(fa, "انصراف", "Cancel"))
                 }
             }
@@ -787,6 +842,11 @@ private suspend fun scanSharedStorage(context: Context): CleanerScanResult {
             }
             for (child in children) {
                 currentCoroutineContext().ensureActive()
+                if (CleanerPolicy.isSymbolicLink(child)) {
+                    failures++
+                    truncated = true
+                    continue
+                }
                 val canonicalChild = runCatching { child.canonicalFile }.getOrNull()
                 if (canonicalChild == null || !CleanerPolicy.isWithinRoot(canonicalChild, root)) {
                     failures++
@@ -1057,12 +1117,15 @@ private fun findCleanerStorageRoots(context: Context): List<File> {
 private fun deleteSharedStorageFile(context: Context, item: CleanerItem, roots: List<File>): Boolean {
     if (!hasCleanerBroadAccess(context)) return false
     val path = item.filePath ?: return false
-    val candidate = runCatching { File(path).canonicalFile }.getOrNull() ?: return false
+    val original = File(path)
+    if (CleanerPolicy.isSymbolicLink(original)) return false
+    val candidate = runCatching { original.canonicalFile }.getOrNull() ?: return false
     val allowedRoot = roots.firstOrNull { CleanerPolicy.isWithinRoot(candidate, it) } ?: return false
     val relative = runCatching { candidate.relativeTo(allowedRoot).invariantSeparatorsPath }.getOrNull()
         ?: return false
     if (CleanerPolicy.isProtectedRelativePath(relative)) return false
-    if (!candidate.exists() || !candidate.isFile || !candidate.canWrite()) return false
+    val parent = candidate.parentFile ?: return false
+    if (!candidate.exists() || !candidate.isFile || !parent.isDirectory || !parent.canWrite()) return false
     if (!CleanerPolicy.isUnchangedSnapshot(
             item.size,
             candidate.length(),
@@ -1094,18 +1157,47 @@ private fun relativePathForDisplay(root: File, file: File): String =
         .getOrDefault(file.name)
         .take(180)
 
-private fun clearOwnAppCache(context: Context): Long {
-    val roots = listOfNotNull(context.cacheDir, context.externalCacheDir)
-        .distinctBy { runCatching { it.canonicalPath }.getOrDefault(it.absolutePath) }
+private fun appCacheRoots(context: Context): List<File> =
+    listOfNotNull(context.cacheDir, context.externalCacheDir)
+        .mapNotNull { runCatching { it.canonicalFile }.getOrNull() }
+        .distinctBy { it.path }
+
+private fun cacheEntrySize(entry: File): Long = runCatching {
+    if (entry.isFile) {
+        entry.length().coerceAtLeast(0L)
+    } else {
+        entry.walkTopDown()
+            .filter { it.isFile && !CleanerPolicy.isSymbolicLink(it) }
+            .fold(0L) { total, file ->
+                CleanerPolicy.saturatedAdd(total, file.length().coerceAtLeast(0L))
+            }
+    }
+}.getOrDefault(0L)
+
+private fun estimateOwnAppCache(context: Context): Long {
     var bytes = 0L
-    roots.forEach { root ->
-        val children = root.listFiles() ?: return@forEach
-        children.forEach { child ->
-            val before = if (child.isFile) child.length()
-                else child.walkTopDown().filter { it.isFile }.fold(0L) { total, file ->
-                    CleanerPolicy.saturatedAdd(total, file.length())
-                }
-            val deleted = runCatching { child.deleteRecursively() }.getOrDefault(false)
+    for (root in appCacheRoots(context)) {
+        val children = runCatching { root.listFiles()?.toList() }.getOrNull() ?: continue
+        for (child in children) {
+            if (CleanerPolicy.isSymbolicLink(child)) continue
+            val canonical = runCatching { child.canonicalFile }.getOrNull() ?: continue
+            if (!CleanerPolicy.isWithinRoot(canonical, root)) continue
+            bytes = CleanerPolicy.saturatedAdd(bytes, cacheEntrySize(canonical))
+        }
+    }
+    return bytes
+}
+
+private fun clearOwnAppCache(context: Context): Long {
+    var bytes = 0L
+    for (root in appCacheRoots(context)) {
+        val children = runCatching { root.listFiles()?.toList() }.getOrNull() ?: continue
+        for (child in children) {
+            if (CleanerPolicy.isSymbolicLink(child)) continue
+            val canonical = runCatching { child.canonicalFile }.getOrNull() ?: continue
+            if (!CleanerPolicy.isWithinRoot(canonical, root)) continue
+            val before = cacheEntrySize(canonical)
+            val deleted = runCatching { canonical.deleteRecursively() }.getOrDefault(false)
             if (deleted) bytes = CleanerPolicy.saturatedAdd(bytes, before)
         }
     }
