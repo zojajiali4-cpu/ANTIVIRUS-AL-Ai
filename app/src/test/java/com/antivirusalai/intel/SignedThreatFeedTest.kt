@@ -164,7 +164,11 @@ class SignedThreatFeedTest {
     }
 
     private fun signedMultiSourceFeed(
-        pair: KeyPair,\n        version: Long,\n        invalidDomain: Boolean = false,\n        itemExpiresAtEpochSeconds: Long = now + 43_200\n    ): ByteArray {
+        pair: KeyPair,
+        version: Long,
+        invalidDomain: Boolean = false,
+        itemExpiresAtEpochSeconds: Long = now + 43_200
+    ): ByteArray {
         val rows = listOf(
             listOf("DOMAIN", if (invalidDomain) "bad..example" else "bad.example", "THREATFOX.TEST", "SUSPICIOUS", "THREATFOX", "80"),
             listOf("IPV4", "203.0.113.9", "FEODO_TRACKER.TEST", "SUSPICIOUS", "FEODO_TRACKER", "95"),
