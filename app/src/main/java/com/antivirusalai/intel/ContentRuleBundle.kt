@@ -74,15 +74,7 @@ object ContentRuleBundleParser {
         require(expires > nowEpochSeconds && expires > issued) { "Rule bundle is expired or has invalid dates." }
         require(expires - issued <= MAX_VALIDITY_SECONDS) { "Rule bundle validity exceeds policy." }
 
-        val publicKey = ThreatFeedReleaseTrustAnchor.publicKey
-        val verifier = Signature.getInstance("SHA256withECDSA")
-        verifier.initVerify(publicKey)
-        verifier.update(payload)
-        val valid = try {
-            verifier.verify(signatureBytes)
-        } catch (error: Exception) {
-            throw IllegalArgumentException("Rule bundle signature encoding is invalid.", error)
-        }
+        val valid = ThreatFeedReleaseTrustAnchor.verifier().verify(keyId, payload, signatureBytes)
         require(valid) { "Rule bundle signature is invalid." }
 
         val rules = mutableListOf<ContentSignatureRule>()
