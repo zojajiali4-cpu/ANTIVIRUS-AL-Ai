@@ -36,3 +36,16 @@ This is a source-repair branch only. Do not build APK/AAB, run Android CI, creat
 - URL/domain/IP indicators are stored as metadata only. They are not active VPN, DNS, browser, socket, or network blocking.
 - The initial reviewed FallSpy content rule is a conservative byte-pattern adaptation with a 4-of-10 group threshold and a `SUSPICIOUS` classification, not a confirmed-malware signature. It does not preserve YARA's `fullword` semantics.
 - `NO_KNOWN_INDICATOR` means no match in the declared, completed coverage; it is not a guarantee that a file is safe.
+
+
+## Live feed publication status (2026-12-05)
+
+- Published a signed `ALAI-THREAT-FEED/2` snapshot to Cloudflare D1 `signed_feeds` through the public feed API data path.
+- Initial snapshot: 105 unique SHA-256 indicators from seven dated TweetFeed daily CSV files; phishing-only hashes excluded.
+- Source classification is `SUSPICIOUS` (community OSINT), confidence 60; no unverified social report is labelled confirmed malware.
+- Active key ID: `alai-release-2026b`; Android keeps the prior key as a legacy trusted key for existing content-rule bundles.
+- Public app feed URL: `https://antivirus-al-ai-api.zojajiali4.workers.dev/v1/threat-feed/latest`.
+- Isolated publisher Worker: `antivirus-al-ai-threat-publisher`, hourly Cron `0 * * * *`, D1 binding to `signed_feeds`.
+- Publisher source: `cloudflare/threat-feed-publisher/worker.js`.
+- Runtime publication is configured. A first successful Cron execution still must be observed in Cloudflare logs; the already-published initial snapshot has been checked directly in D1.
+- No Android build, CI, APK, AAB, or release was started.
