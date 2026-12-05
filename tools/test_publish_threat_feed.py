@@ -74,10 +74,10 @@ class ThreatFeedTests(unittest.TestCase):
         content_publisher = (root / "tools/publish_content_rules.py").read_text(encoding="utf-8")
 
         android_key_id = re.search(r'const val KEY_ID = "([^"]+)"', kotlin)
-        android_public_key = re.search(r'const val PUBLIC_KEY_X509_B64 =\\s*"([^"]+)"', kotlin)
+        android_public_key = re.search(r'const val PUBLIC_KEY_X509_B64 =\s*"([^"]+)"', kotlin)
         content_key_id = re.search(r'^KEY_ID = "([^"]+)"', content_publisher, re.MULTILINE)
         content_public_key = re.search(
-            r'PUBLIC_KEY_B64 = \\(\\s*"([^"]+)"',
+            r'PUBLIC_KEY_B64 = \(\s*"([^"]+)"',
             content_publisher,
             re.MULTILINE
         )
