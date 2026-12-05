@@ -131,6 +131,10 @@ object ScanReportStore {
         }
         val mlTopFeatures = JSONArray()
         result.mlTopFeatures.take(16).forEach { mlTopFeatures.put(it.take(96)) }
+        val localAiSignalGroups = JSONArray()
+        result.localAiSignalGroups.take(16).forEach { localAiSignalGroups.put(it.take(96)) }
+        val localAiTopSignals = JSONArray()
+        result.localAiTopSignals.take(16).forEach { localAiTopSignals.put(it.take(96)) }
         val unknownCase = result.unknownFileCase?.let { item ->
             val codes = JSONArray()
             item.evidenceCodes.take(64).forEach { codes.put(it.take(96)) }
@@ -163,6 +167,11 @@ object ScanReportStore {
             .put("mlModelVersion", result.mlModelVersion ?: JSONObject.NULL)
             .put("mlTopFeatures", mlTopFeatures)
             .put("behavioralAnalysisState", result.behavioralAnalysisState.name)
+            .put("localAiState", result.localAiState.name)
+            .put("localAiRiskScore", result.localAiRiskScore ?: JSONObject.NULL)
+            .put("localAiSignalGroups", localAiSignalGroups)
+            .put("localAiTopSignals", localAiTopSignals)
+            .put("localAiEngineVersion", result.localAiEngineVersion ?: JSONObject.NULL)
             .put("unknownFileCase", unknownCase ?: JSONObject.NULL)
     }
 
@@ -206,8 +215,13 @@ object ScanReportStore {
         val behavioralState = runCatching {
             BehavioralAnalysisState.valueOf(value.optString("behavioralAnalysisState"))
         }.getOrDefault(BehavioralAnalysisState.NOT_APPLICABLE)
+        val localAiState = runCatching {
+            LocalAiAnalysisState.valueOf(value.optString("localAiState"))
+        }.getOrDefault(LocalAiAnalysisState.NOT_APPLICABLE)
         val contentMatches = value.optJSONArray("contentRuleMatches").boundedStrings(512, 96)
         val topFeatures = value.optJSONArray("mlTopFeatures").boundedStrings(16, 96)
+        val localAiSignalGroups = value.optJSONArray("localAiSignalGroups").boundedStrings(16, 96)
+        val localAiTopSignals = value.optJSONArray("localAiTopSignals").boundedStrings(16, 96)
         val staticValue = value.optJSONObject("staticAnalysis")
         val staticSummary = staticValue?.let { item ->
             StaticAnalysisSummary(
@@ -261,6 +275,11 @@ object ScanReportStore {
             mlModelVersion = value.nullableString("mlModelVersion"),
             mlTopFeatures = topFeatures,
             behavioralAnalysisState = behavioralState,
+            localAiState = localAiState,
+            localAiRiskScore = value.nullableInt("localAiRiskScore"),
+            localAiSignalGroups = localAiSignalGroups,
+            localAiTopSignals = localAiTopSignals,
+            localAiEngineVersion = value.nullableString("localAiEngineVersion"),
             unknownFileCase = unknownCase
         )
     }.getOrNull()

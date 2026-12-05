@@ -44,6 +44,11 @@ class ScanReportStoreInstrumentedTest {
             mlModelVersion = null,
             mlTopFeatures = listOf("permission_count", "dex_network_api"),
             behavioralAnalysisState = BehavioralAnalysisState.STATIC_INDICATORS_ONLY,
+            localAiState = LocalAiAnalysisState.ACTIVE,
+            localAiRiskScore = 23,
+            localAiSignalGroups = listOf("MANIFEST_CAPABILITIES", "DEX_CAPABILITIES"),
+            localAiTopSignals = listOf("SMS_PERMISSION_COMBINATION", "DEX_DYNAMIC_CODE_LOADING"),
+            localAiEngineVersion = "ALAI-LOCAL-EXPERT-1",
             unknownFileCase = UnknownFileCase(
                 sha256 = "a".repeat(64),
                 sizeBytes = 123_456L,
@@ -71,6 +76,11 @@ class ScanReportStoreInstrumentedTest {
         assertEquals(original.mlModelVersion, restored.mlModelVersion)
         assertEquals(original.mlTopFeatures, restored.mlTopFeatures)
         assertEquals(original.behavioralAnalysisState, restored.behavioralAnalysisState)
+        assertEquals(original.localAiState, restored.localAiState)
+        assertEquals(original.localAiRiskScore, restored.localAiRiskScore)
+        assertEquals(original.localAiSignalGroups, restored.localAiSignalGroups)
+        assertEquals(original.localAiTopSignals, restored.localAiTopSignals)
+        assertEquals(original.localAiEngineVersion, restored.localAiEngineVersion)
         assertEquals(original.unknownFileCase, restored.unknownFileCase)
         assertEquals(original.evidence, restored.evidence)
     }
@@ -94,6 +104,11 @@ class ScanReportStoreInstrumentedTest {
         assertEquals(ContentEngineState.UNAVAILABLE, restored.contentEngineState)
         assertEquals(MlModelState.NOT_CONFIGURED, restored.mlModelState)
         assertEquals(BehavioralAnalysisState.NOT_APPLICABLE, restored.behavioralAnalysisState)
+        assertEquals(LocalAiAnalysisState.NOT_APPLICABLE, restored.localAiState)
+        assertNull(restored.localAiRiskScore)
+        assertEquals(emptyList<String>(), restored.localAiSignalGroups)
+        assertEquals(emptyList<String>(), restored.localAiTopSignals)
+        assertNull(restored.localAiEngineVersion)
         assertEquals(emptyList<String>(), restored.contentRuleMatches)
         assertEquals(emptyList<String>(), restored.mlTopFeatures)
         assertNull(restored.staticAnalysis)

@@ -149,6 +149,7 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
     val restoredScan = remember(context) { ScanReportStore.load(context.applicationContext) }
     var language by rememberSaveable { mutableStateOf("fa") }
     var activeTab by rememberSaveable { mutableStateOf(MainTab.HOME.key) }
+    var cleanerReturnTab by rememberSaveable { mutableStateOf(MainTab.TOOLS.key) }
     var scanning by remember { mutableStateOf(false) }
     var quarantining by remember { mutableStateOf(false) }
     var showQuarantineConfirmation by remember { mutableStateOf(false) }
@@ -176,6 +177,10 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
     var vaultRefresh by remember { mutableStateOf(0) }
     var protectionEnabled by remember { mutableStateOf(ProtectionRuntime.isEnabled(context)) }
     val fa = language == "fa"
+    val openCleaner: () -> Unit = {
+        cleanerReturnTab = activeTab
+        activeTab = MainTab.CLEANER.key
+    }
 
     val refreshProtectionService: () -> Unit = {
         if (protectionEnabled) {
@@ -586,7 +591,8 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
                                 onApkScan = launchApkScan,
                                 onOpenTools = { activeTab = MainTab.TOOLS.key },
                                 onOpenStore = { activeTab = MainTab.STORE.key },
-                                onOpenSettings = { activeTab = MainTab.SETTINGS.key }
+                                onOpenSettings = { activeTab = MainTab.SETTINGS.key },
+                                onOpenCleaner = openCleaner
                             )
 
                             MainTab.SCAN.key -> ScanCenterScreen(
@@ -626,12 +632,12 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
                                 onToggleProtection = toggleProtection,
                                 onOpenScan = { activeTab = MainTab.SCAN.key },
                                 onOpenVault = { activeTab = MainTab.VAULT.key },
-                                onOpenCleaner = { activeTab = MainTab.CLEANER.key }
+                                onOpenCleaner = openCleaner
                             )
 
                             MainTab.CLEANER.key -> CleanerScreen(
                                 fa = fa,
-                                onBack = { activeTab = MainTab.TOOLS.key }
+                                onBack = { activeTab = cleanerReturnTab }
                             )
 
                             MainTab.VAULT.key -> QuarantineVaultScreen(
@@ -1152,7 +1158,8 @@ private fun DashboardScreen(
     onApkScan: () -> Unit,
     onOpenTools: () -> Unit,
     onOpenStore: () -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    onOpenCleaner: () -> Unit
 ) {
     val context = LocalContext.current
     val currentThreatFeed = ThreatFeedRuntime.currentFeed(context)
@@ -1271,6 +1278,32 @@ private fun DashboardScreen(
                     tint = ColorSuccess
                 )
             }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                StatusCard(
+                    modifier = Modifier.weight(1f),
+                    icon = "brain",
+                    title = tr(fa, "هوش محلی AL AI", "AL AI local intelligence"),
+                    value = tr(fa, "فعال", "Active"),
+                    detail = tr(
+                        fa,
+                        "تحلیل خبره چندسیگنالی؛ مدل ML آموزش‌دیده هنوز نصب نشده",
+                        "Explainable multi-signal engine; no trained ML model is packaged yet"
+                    ),
+                    tint = BrandTeal
+                )
+                StatusCard(
+                    modifier = Modifier.weight(1f),
+                    icon = "clean",
+                    title = tr(fa, "پاک‌سازی هوشمند", "Smart cleaner"),
+                    value = tr(fa, "آماده", "Ready"),
+                    detail = tr(
+                        fa,
+                        "بررسی فایل‌های قابل‌دسترسی با حذف انتخابی",
+                        "Inspect accessible files and remove selected items"
+                    ),
+                    tint = BrandBlue
+                )
+            }
         }
 
         if (result != null) {
@@ -1298,6 +1331,17 @@ private fun DashboardScreen(
                     onClick = onApkScan
                 )
             }
+            QuickActionCard(
+                modifier = Modifier.fillMaxWidth(),
+                icon = "clean",
+                title = tr(fa, "پاک‌سازی هوشمند", "Smart storage cleaner"),
+                caption = tr(
+                    fa,
+                    "فایل‌های موقت قدیمی، موارد تکراری و فضای قابل‌بازیابی",
+                    "Stale temporary files, duplicates and reviewable storage"
+                ),
+                onClick = onOpenCleaner
+            )
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -2734,6 +2778,97 @@ private fun ScanResultCard(
 
             DetailPanel(title = "SHA-256", value = result.sha256)
 
+            if (result.localAiState != com.antivirusalai.engine.LocalAiAnalysisState.NOT_APPLICABLE) {
+                val localAiState = result.localAiState
+                val localAiActive = localAiState == com.antivirusalai.engine.LocalAiAnalysisState.ACTIVE
+                val localAiPartial = localAiState == com.antivirusalai.engine.LocalAiAnalysisState.PARTIAL
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = when {
+                            localAiActive -> BrandTeal.copy(alpha = 0.09f)
+                            localAiPartial -> ColorWarning.copy(alpha = 0.09f)
+                            else -> SurfaceRaised
+                        }
+                    ),
+                    shape = RoundedCornerShape(15.dp)
+                ) {
+                    Column(
+                        Modifier.padding(13.dp),
+                        verticalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                tr(fa, "هوش محلی چندسیگنالی AL AI", "AL AI multi-signal local intelligence"),
+                                color = TextPrimary,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp
+                            )
+                            StatusBadge(
+                                text = when {
+                                    localAiActive -> tr(fa, "کامل", "ACTIVE")
+                                    localAiPartial -> tr(fa, "ناقص", "PARTIAL")
+                                    else -> tr(fa, "خطا", "ERROR")
+                                },
+                                tint = if (localAiActive) BrandTeal else ColorWarning
+                            )
+                        }
+                        result.localAiRiskScore?.let { score ->
+                            Text(
+                                tr(fa, "شاخص ریسک محلی: $score از ۱۰۰", "Local risk index: $score/100"),
+                                color = if (localAiPartial) ColorWarning else BrandTeal,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 12.sp
+                            )
+                        }
+                        result.localAiEngineVersion?.let { version ->
+                            Text(
+                                tr(fa, "نسخه موتور: $version", "Engine: $version"),
+                                color = TextSecondary,
+                                fontSize = 10.sp
+                            )
+                        }
+                        if (result.localAiSignalGroups.isNotEmpty()) {
+                            Text(
+                                tr(
+                                    fa,
+                                    "گروه‌های سیگنال: ${result.localAiSignalGroups.joinToString("، ")}",
+                                    "Signal groups: ${result.localAiSignalGroups.joinToString()}"
+                                ),
+                                color = TextSecondary,
+                                fontSize = 10.sp,
+                                lineHeight = 15.sp
+                            )
+                        }
+                        if (result.localAiTopSignals.isNotEmpty()) {
+                            Text(
+                                tr(
+                                    fa,
+                                    "نشانه‌های مهم: ${result.localAiTopSignals.joinToString("، ")}",
+                                    "Key signals: ${result.localAiTopSignals.joinToString()}"
+                                ),
+                                color = TextSecondary,
+                                fontSize = 10.sp,
+                                lineHeight = 15.sp
+                            )
+                        }
+                        Text(
+                            tr(
+                                fa,
+                                "این موتور تحلیل ایستای قابل‌توضیح را روی دستگاه اجرا می‌کند. امتیاز، احتمال آماری نیست و به‌تنهایی اثبات بدافزار محسوب نمی‌شود.",
+                                "This is explainable on-device static expert analysis. The score is not a statistical probability and does not by itself prove malware."
+                            ),
+                            color = TextSecondary,
+                            fontSize = 10.sp,
+                            lineHeight = 15.sp
+                        )
+                    }
+                }
+            }
+
             if (result.mlModelState != com.antivirusalai.engine.MlModelState.NOT_APPLICABLE) {
                 val modelReady = result.mlModelState == com.antivirusalai.engine.MlModelState.READY
                 val modelError = result.mlModelState == com.antivirusalai.engine.MlModelState.ERROR
@@ -2752,7 +2887,7 @@ private fun ScanResultCard(
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
-                            tr(fa, "وضعیت مدل هوش مصنوعی روی دستگاه", "On-device AI model status"),
+                            tr(fa, "وضعیت مدل یادگیری ماشین", "Trained machine-learning model status"),
                             color = TextPrimary,
                             fontWeight = FontWeight.Bold,
                             fontSize = 12.sp
@@ -2801,8 +2936,8 @@ private fun ScanResultCard(
                                 Text(
                                     tr(
                                         fa,
-                                        "استخراج ویژگی‌ها انجام می‌شود، اما یادگیری ماشین در رأی این اسکن دخالت ندارد.",
-                                        "Feature extraction is available, but machine learning does not contribute to this scan verdict."
+                                        "هسته تحلیل خبره چندسیگنالی AL AI جداگانه اجرا شده؛ اما مدل یادگیری ماشین آموزش‌دیده و ارزیابی‌شده هنوز بسته‌بندی نشده است.",
+                                        "The AL AI multi-signal expert engine ran separately; a trained and independently evaluated ML model is not packaged yet."
                                     ),
                                     color = TextSecondary,
                                     fontSize = 10.sp,

@@ -8,13 +8,21 @@ import java.util.Locale
  * candidates; they never authorize deletion by themselves.
  */
 internal object CleanerPolicy {
-    private val temporaryExtensions = setOf(
-        "tmp", "temp", "part", "crdownload", "cache", "download"
+    private val temporaryExtensions = setOf("tmp", "temp")
+    private val reviewOnlyExtensions = setOf(
+        "log", "bak", "old", "part", "crdownload", "cache", "download"
     )
-    private val reviewOnlyExtensions = setOf("log", "bak", "old")
+    private const val MIN_TEMPORARY_AGE_MILLIS = 24L * 60L * 60L * 1_000L
 
     fun isLikelyTemporaryName(name: String): Boolean =
         extensionOf(name) in temporaryExtensions
+
+    /** Recent or timestamp-unknown temp files may still be in use; never bulk-classify them. */
+    fun isStaleTemporaryFile(name: String, lastModifiedMillis: Long, nowMillis: Long): Boolean =
+        isLikelyTemporaryName(name) &&
+            lastModifiedMillis > 0L &&
+            nowMillis >= lastModifiedMillis &&
+            nowMillis - lastModifiedMillis >= MIN_TEMPORARY_AGE_MILLIS
 
     fun needsManualReviewName(name: String): Boolean =
         extensionOf(name) in reviewOnlyExtensions
