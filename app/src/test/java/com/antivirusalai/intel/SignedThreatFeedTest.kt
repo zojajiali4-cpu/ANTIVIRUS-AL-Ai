@@ -238,7 +238,7 @@ class SignedThreatFeedTest {
 
     @Test
     fun releaseTrustAnchorIsAValidPinnedP256Key() {
-        assertEquals("alai-release-2026", ThreatFeedReleaseTrustAnchor.KEY_ID)
+        assertEquals("alai-live-2026-12-05-v2", ThreatFeedReleaseTrustAnchor.KEY_ID)
         EcdsaP256KeyringVerifier(
             mapOf(ThreatFeedReleaseTrustAnchor.KEY_ID to ThreatFeedReleaseTrustAnchor.publicKey)
         )
