@@ -65,7 +65,7 @@ object ContentRuleBundleParser {
         val payload = lines.dropLast(1).joinToString("\n", postfix = "\n").toByteArray(StandardCharsets.UTF_8)
         val keyId = lines[1].removePrefix("key_id=").takeIf { lines[1].startsWith("key_id=") }
             ?: throw IllegalArgumentException("Missing key ID.")
-        require(keyId == ThreatFeedReleaseTrustAnchor.KEY_ID) { "Untrusted rule-bundle key ID." }
+        require(ThreatFeedReleaseTrustAnchor.isTrustedKeyId(keyId)) { "Untrusted rule-bundle key ID." }
         val version = parsePositive(lines[2], "version=")
         val issued = parsePositive(lines[3], "issued_at=")
         val expires = parsePositive(lines[4], "expires_at=")
