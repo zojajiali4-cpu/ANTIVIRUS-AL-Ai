@@ -8,29 +8,13 @@ import org.junit.Test
 
 class CleanerPolicyTest {
     @Test
-    fun treatsOnlyPlainTempExtensionsAsTemporaryAndKeepsDownloadFragmentsForReview() {
+    fun recognizesOnlyNarrowTemporaryExtensions() {
+        assertTrue(CleanerPolicy.isLikelyTemporaryName("download.part"))
+        assertTrue(CleanerPolicy.isLikelyTemporaryName("video.crdownload"))
         assertTrue(CleanerPolicy.isLikelyTemporaryName("session.tmp"))
-        assertTrue(CleanerPolicy.isLikelyTemporaryName("session.temp"))
-        assertFalse(CleanerPolicy.isLikelyTemporaryName("download.part"))
-        assertFalse(CleanerPolicy.isLikelyTemporaryName("video.crdownload"))
-        assertFalse(CleanerPolicy.isLikelyTemporaryName("item.cache"))
+        assertTrue(CleanerPolicy.isLikelyTemporaryName("item.cache"))
         assertFalse(CleanerPolicy.isLikelyTemporaryName("family-photo.jpg"))
         assertFalse(CleanerPolicy.isLikelyTemporaryName("invoice.pdf"))
-        assertTrue(CleanerPolicy.needsManualReviewName("download.part"))
-        assertTrue(CleanerPolicy.needsManualReviewName("video.crdownload"))
-        assertTrue(CleanerPolicy.needsManualReviewName("item.cache"))
-        assertTrue(CleanerPolicy.needsManualReviewName("finished.download"))
-    }
-
-    @Test
-    fun onlyOldTimestampedTempFilesQualifyForTemporaryCleanup() {
-        val now = 2_000_000_000_000L
-        val olderThanOneDay = now - 24L * 60L * 60L * 1_000L - 1L
-        val newerThanOneDay = now - 60L * 60L * 1_000L
-        assertTrue(CleanerPolicy.isStaleTemporaryFile("session.tmp", olderThanOneDay, now))
-        assertFalse(CleanerPolicy.isStaleTemporaryFile("session.tmp", newerThanOneDay, now))
-        assertFalse(CleanerPolicy.isStaleTemporaryFile("session.tmp", 0L, now))
-        assertFalse(CleanerPolicy.isStaleTemporaryFile("family-photo.jpg", olderThanOneDay, now))
     }
 
     @Test
@@ -38,8 +22,6 @@ class CleanerPolicyTest {
         assertTrue(CleanerPolicy.needsManualReviewName("diagnostic.log"))
         assertTrue(CleanerPolicy.needsManualReviewName("backup.old"))
         assertTrue(CleanerPolicy.needsManualReviewName("profile.bak"))
-        assertTrue(CleanerPolicy.needsManualReviewName("item.cache"))
-        assertTrue(CleanerPolicy.needsManualReviewName("unfinished.part"))
         assertFalse(CleanerPolicy.isLikelyTemporaryName("diagnostic.log"))
     }
 

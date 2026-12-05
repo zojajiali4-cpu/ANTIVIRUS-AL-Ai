@@ -8,8 +8,6 @@ data class CombinedRiskAssessment(
 )
 
 object MultiSignalRiskScorer {
-    const val VERSION = "ALAI-LOCAL-EXPERT-1"
-
     fun assess(permission: PermissionAssessment?, static: StaticAnalysisReport): CombinedRiskAssessment {
         val evidence = mutableListOf<ScanEvidence>()
         if (permission != null) evidence += permission.evidence

@@ -96,8 +96,7 @@ private data class CleanerItem(
     val size: Long,
     val reasons: Set<CleanerReason>,
     val filePath: String? = null,
-    val uri: Uri? = null,
-    val lastModifiedMillis: Long = 0L
+    val uri: Uri? = null
 )
 
 private data class CleanerScannableFile(
@@ -106,8 +105,7 @@ private data class CleanerScannableFile(
     val location: String,
     val size: Long,
     val file: File? = null,
-    val uri: Uri? = null,
-    val lastModifiedMillis: Long = 0L
+    val uri: Uri? = null
 )
 
 private data class CleanerHashResult(
@@ -144,7 +142,6 @@ fun CleanerScreen(fa: Boolean, onBack: () -> Unit) {
     var cacheBytesCleared by remember { mutableStateOf<Long?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     var visibleLimit by remember { mutableStateOf(CLEANER_PREVIEW_COUNT) }
-    var storageRefreshToken by remember { mutableStateOf(0) }
 
     val settingsLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -194,7 +191,7 @@ fun CleanerScreen(fa: Boolean, onBack: () -> Unit) {
         ?.map { it.id }
         ?.toSet()
         ?: emptySet()
-    val storageStats = remember(hasBroadAccess, storageRefreshToken) {
+    val storageStats = remember(hasBroadAccess) {
         if (hasBroadAccess) readCleanerStorageStats() else null
     }
 
@@ -400,7 +397,6 @@ fun CleanerScreen(fa: Boolean, onBack: () -> Unit) {
                                 clearOwnAppCache(context)
                             }
                             cacheBytesCleared = deletedBytes
-                            storageRefreshToken++
                             message = cleanerTr(fa, "پاک‌سازی Cache برنامه انجام شد.",
                                 "The app cache cleanup finished.")
                         }
@@ -631,18 +627,10 @@ fun CleanerScreen(fa: Boolean, onBack: () -> Unit) {
                                 chosen.map { item ->
                                     val deleted = when {
                                         item.filePath != null && roots.isNotEmpty() ->
-                                            deleteSharedStorageFile(
-                                                context, item.filePath, roots, item.size, item.lastModifiedMillis
-                                            )
-                                        item.uri != null -> runCatching {
-                                            val document = DocumentFile.fromSingleUri(context, item.uri)
-                                            document != null &&
-                                                document.isFile &&
-                                                document.length().coerceAtLeast(0L) == item.size &&
-                                                (item.lastModifiedMillis <= 0L ||
-                                                    document.lastModified() == item.lastModifiedMillis) &&
-                                                document.delete()
-                                        }.getOrDefault(false)
+                                            deleteSharedStorageFile(context, item.filePath, roots)
+                                        item.uri != null ->
+                                            runCatching { DocumentFile.fromSingleUri(context, item.uri)?.delete() == true }
+                                                .getOrDefault(false)
                                         else -> false
                                     }
                                     item.id to deleted
@@ -654,7 +642,6 @@ fun CleanerScreen(fa: Boolean, onBack: () -> Unit) {
                                 old.copy(candidates = old.candidates.filterNot { deletedIds.contains(it.id) })
                             }
                             selectedIds = selectedIds - deletedIds
-                            storageRefreshToken++
                             deleting = false
                             message = cleanerTr(fa,
                                 "${deletedIds.size} فایل حذف شد؛ ${failed} مورد حذف نشد. حجم آزادشده برآوردی است.",
@@ -823,8 +810,7 @@ private suspend fun scanSharedStorage(context: Context): CleanerScanResult {
                             name = canonicalChild.name,
                             location = relativePathForDisplay(root, canonicalChild),
                             size = canonicalChild.length().coerceAtLeast(0L),
-                            file = canonicalChild,
-                            lastModifiedMillis = canonicalChild.lastModified()
+                            file = canonicalChild
                         )
                     )
                     if (files.size >= CLEANER_MAX_FILES) {
@@ -892,8 +878,7 @@ private suspend fun scanSelectedTree(context: Context, rootUri: Uri): CleanerSca
                         name = name,
                         location = child.uri.lastPathSegment ?: name,
                         size = size,
-                        uri = child.uri,
-                        lastModifiedMillis = runCatching { child.lastModified() }.getOrDefault(0L)
+                        uri = child.uri
                     )
                 )
                 if (files.size >= CLEANER_MAX_FILES) {
@@ -928,8 +913,7 @@ private suspend fun analyzeCleanerFiles(
                 size = file.size,
                 reasons = setOf(reason),
                 filePath = file.file?.path,
-                uri = file.uri,
-                lastModifiedMillis = file.lastModifiedMillis
+                uri = file.uri
             )
         }
     }
@@ -937,15 +921,7 @@ private suspend fun analyzeCleanerFiles(
     files.forEach { file ->
         totalBytes = CleanerPolicy.saturatedAdd(totalBytes, file.size)
         if (CleanerPolicy.isLikelyTemporaryName(file.name)) {
-            val now = System.currentTimeMillis()
-            addReason(
-                file,
-                if (CleanerPolicy.isStaleTemporaryFile(file.name, file.lastModifiedMillis, now)) {
-                    CleanerReason.TEMPORARY
-                } else {
-                    CleanerReason.REVIEW
-                }
-            )
+            addReason(file, CleanerReason.TEMPORARY)
         }
         if (CleanerPolicy.needsManualReviewName(file.name)) {
             addReason(file, CleanerReason.REVIEW)
@@ -1074,13 +1050,7 @@ private fun findCleanerStorageRoots(context: Context): List<File> {
     return roots.values.toList()
 }
 
-private fun deleteSharedStorageFile(
-    context: Context,
-    path: String,
-    roots: List<File>,
-    expectedSize: Long,
-    expectedLastModifiedMillis: Long
-): Boolean {
+private fun deleteSharedStorageFile(context: Context, path: String, roots: List<File>): Boolean {
     if (!hasCleanerBroadAccess(context)) return false
     val candidate = runCatching { File(path).canonicalFile }.getOrNull() ?: return false
     val allowedRoot = roots.firstOrNull { CleanerPolicy.isWithinRoot(candidate, it) } ?: return false
@@ -1088,9 +1058,6 @@ private fun deleteSharedStorageFile(
         ?: return false
     if (CleanerPolicy.isProtectedRelativePath(relative)) return false
     if (!candidate.exists() || !candidate.isFile || !candidate.canWrite()) return false
-    // Revalidate the exact object inspected earlier to avoid deleting a file that changed after preview.
-    if (candidate.length().coerceAtLeast(0L) != expectedSize) return false
-    if (expectedLastModifiedMillis > 0L && candidate.lastModified() != expectedLastModifiedMillis) return false
     return runCatching { candidate.delete() }.getOrDefault(false)
 }
 

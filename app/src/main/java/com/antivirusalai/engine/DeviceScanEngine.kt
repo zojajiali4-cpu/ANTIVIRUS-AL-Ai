@@ -73,6 +73,9 @@ object DeviceScanEngine {
 
         fun addCandidate(file: File, allowedRoot: File) {
             if (candidates.size >= maxFiles || !file.isFile) return
+            // Quick scan is a focused security pass: ignore ordinary documents,
+            // photos, media and app data. Deep scan retains the broader file scope.
+            if (!deep && !QuickScanPolicy.isSecurityRelevantFile(file)) return
             if (!file.canRead()) {
                 discoverySkipped++
                 failures += FolderScanFailure(file.name, "File is not readable by this app.")
@@ -98,8 +101,8 @@ object DeviceScanEngine {
             candidates.putIfAbsent(canonical.path, canonical)
         }
 
-        // Quick and deep scans enumerate the same Android-accessible shared-storage scope.
-        // Files that cannot be analyzed remain in the final count as not-scanned items.
+        // Quick scan inspects installed APK components plus executable/archive
+        // ingress locations only. Deep scan retains the broad shared-storage walk.
         val packageDiscovery = addInstalledApplicationPackages(context, candidates, failures, maxFiles)
         discoverySkipped += packageDiscovery.skippedComponents
         if (packageDiscovery.incomplete) traversalLimitReached = true

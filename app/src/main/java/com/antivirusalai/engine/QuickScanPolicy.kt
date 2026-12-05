@@ -5,8 +5,7 @@ import java.util.Locale
 
 internal object QuickScanPolicy {
     private val topLevelPriority = mapOf(
-        "downloads" to 0, "download" to 1, "documents" to 2,
-        "bluetooth" to 3, "android" to 4
+        "downloads" to 0, "download" to 1, "bluetooth" to 2
     )
     private val executableAndArchiveExtensions = setOf(
         "apk", "apks", "xapk", "aab", "dex", "jar", "zip", "rar", "7z",
@@ -16,15 +15,16 @@ internal object QuickScanPolicy {
         "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "rtf", "xml"
     )
 
+    /** Quick scan only visits common executable-ingress folders, not bulk user data. */
     fun shouldVisitDirectory(storageRoot: File, directory: File): Boolean {
         val parts = relativeParts(storageRoot, directory) ?: return false
         if (parts.isEmpty()) return true
-        return when (parts[0].lowercase(Locale.ROOT)) {
-            "download", "downloads", "documents", "bluetooth" -> true
-            "android" -> parts.size == 1 ||
-                (parts.size >= 2 && parts[1].equals("media", ignoreCase = true))
-            else -> false
-        }
+        return parts[0].lowercase(Locale.ROOT) in setOf("download", "downloads", "bluetooth")
+    }
+
+    fun isSecurityRelevantFile(file: File): Boolean {
+        val extension = file.name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+        return extension in executableAndArchiveExtensions
     }
 
     fun orderChildren(storageRoot: File, directory: File, children: Array<File>): List<File> =

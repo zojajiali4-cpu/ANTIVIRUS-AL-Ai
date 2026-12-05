@@ -402,19 +402,6 @@ object ScanEngine {
             )
             evidence += combinedRisk.evidence
 
-            val localAiState = when {
-                !fusionStage.completed -> LocalAiAnalysisState.ERROR
-                !permissionStage.completed || !staticStage.completed -> LocalAiAnalysisState.PARTIAL
-                apk != null || staticReport.supported -> {
-                    if (staticReport.supported && staticReport.complete) {
-                        LocalAiAnalysisState.ACTIVE
-                    } else {
-                        LocalAiAnalysisState.PARTIAL
-                    }
-                }
-                else -> LocalAiAnalysisState.NOT_APPLICABLE
-            }
-
             if (!staticStage.completed) {
                 evidence += ScanEvidence(
                     "STATIC_ANALYZER_FALLBACK_ONLY",
@@ -484,7 +471,7 @@ object ScanEngine {
                     evidence += ScanEvidence(
                         "ON_DEVICE_ML_MODEL_NOT_INSTALLED",
                         "Validated on-device AI model is not packaged",
-                        "The feature pipeline is available, but no trained and independently evaluated machine-learning model is installed. The separate on-device multi-signal expert analysis is reported below and may contribute review-level findings; this untrained ML model does not affect the verdict.",
+                        "The feature pipeline is active, but no trained and independently evaluated model artifact is installed. AI does not affect this file's verdict.",
                         EvidenceSeverity.INFO
                     )
                 }
@@ -495,28 +482,6 @@ object ScanEngine {
                     EvidenceSeverity.MEDIUM
                 )
                 MlModelState.NOT_APPLICABLE -> Unit
-            }
-            when (localAiState) {
-                LocalAiAnalysisState.ACTIVE, LocalAiAnalysisState.PARTIAL -> {
-                    val coverageLabel = if (localAiState == LocalAiAnalysisState.ACTIVE) {
-                        "complete static coverage"
-                    } else {
-                        "partial static coverage"
-                    }
-                    evidence += ScanEvidence(
-                        "ON_DEVICE_MULTI_SIGNAL_AI",
-                        "AL AI local expert analysis: ${combinedRisk.score}/100",
-                        "Engine ${MultiSignalRiskScorer.VERSION} completed with $coverageLabel. Independent signal groups: ${combinedRisk.independentSignalGroups.joinToString().ifBlank { "none" }}. This is an explainable static risk index, not a trained-ML probability or proof of malware.",
-                        if (combinedRisk.suspicious) EvidenceSeverity.MEDIUM else EvidenceSeverity.INFO
-                    )
-                }
-                LocalAiAnalysisState.ERROR -> evidence += ScanEvidence(
-                    "ON_DEVICE_MULTI_SIGNAL_AI_INCOMPLETE",
-                    "AL AI local expert analysis did not complete",
-                    "The multi-signal fusion stage failed. Other independent scanner stages may still have completed; this file is not declared safe because of this failure.",
-                    EvidenceSeverity.MEDIUM
-                )
-                LocalAiAnalysisState.NOT_APPLICABLE -> Unit
             }
             val topContentRule = matchedContentRules.maxByOrNull {
                 when {
@@ -633,20 +598,7 @@ object ScanEngine {
                 mlRiskScore = mlResult.riskScore,
                 mlModelVersion = mlResult.modelVersion,
                 mlTopFeatures = mlResult.topFeatures,
-                behavioralAnalysisState = behavioralState,
-                localAiState = localAiState,
-                localAiRiskScore = combinedRisk.score.takeIf {
-                    localAiState == LocalAiAnalysisState.ACTIVE || localAiState == LocalAiAnalysisState.PARTIAL
-                },
-                localAiSignalGroups = combinedRisk.independentSignalGroups.toList(),
-                localAiTopSignals = combinedRisk.evidence
-                    .filter { it.severity != EvidenceSeverity.INFO }
-                    .map { it.code }
-                    .distinct()
-                    .take(6),
-                localAiEngineVersion = MultiSignalRiskScorer.VERSION.takeIf {
-                    localAiState != LocalAiAnalysisState.NOT_APPLICABLE
-                }
+                behavioralAnalysisState = behavioralState
             )
             val unknownCase = UnknownFileInvestigator.createCase(baseResult)
             if (unknownCase != null) {

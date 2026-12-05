@@ -4,8 +4,6 @@ enum class ScanVerdict { KNOWN_MALWARE, POTENTIALLY_UNWANTED, TEST_MARKER_MATCH,
 enum class EvidenceSeverity { INFO, LOW, MEDIUM, HIGH }
 enum class ContentEngineState { UNAVAILABLE, INCOMPLETE, COMPLETE }
 enum class MlModelState { NOT_APPLICABLE, NOT_CONFIGURED, READY, ERROR }
-/** State of the deterministic, explainable multi-signal on-device expert engine. */
-enum class LocalAiAnalysisState { NOT_APPLICABLE, ACTIVE, PARTIAL, ERROR }
 enum class BehavioralAnalysisState { NOT_APPLICABLE, STATIC_INDICATORS_ONLY, SANDBOX_NOT_CONFIGURED }
 
 data class ContentSignatureRule(
@@ -80,10 +78,5 @@ data class ScanResult(
     val mlModelVersion: String? = null,
     val mlTopFeatures: List<String> = emptyList(),
     val behavioralAnalysisState: BehavioralAnalysisState = BehavioralAnalysisState.NOT_APPLICABLE,
-    val localAiState: LocalAiAnalysisState = LocalAiAnalysisState.NOT_APPLICABLE,
-    val localAiRiskScore: Int? = null,
-    val localAiSignalGroups: List<String> = emptyList(),
-    val localAiTopSignals: List<String> = emptyList(),
-    val localAiEngineVersion: String? = null,
     val unknownFileCase: UnknownFileCase? = null
 )

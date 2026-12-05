@@ -10,14 +10,13 @@ class QuickScanPolicyTest {
     private val root = File("/storage/emulated/0")
 
     @Test
-    fun quickScanIncludesPriorityIngressFoldersAndAndroidMedia() {
+    fun quickScanVisitsOnlyExecutableIngressFolders() {
         assertTrue(QuickScanPolicy.shouldVisitDirectory(root, File(root, "Download")))
         assertTrue(QuickScanPolicy.shouldVisitDirectory(root, File(root, "Downloads")))
-        assertTrue(QuickScanPolicy.shouldVisitDirectory(root, File(root, "Documents")))
         assertTrue(QuickScanPolicy.shouldVisitDirectory(root, File(root, "Bluetooth")))
-        assertTrue(QuickScanPolicy.shouldVisitDirectory(root, File(root, "Android")))
-        assertTrue(QuickScanPolicy.shouldVisitDirectory(root, File(root, "Android/media")))
-        assertTrue(QuickScanPolicy.shouldVisitDirectory(root, File(root, "Android/media/com.example.app")))
+        assertFalse(QuickScanPolicy.shouldVisitDirectory(root, File(root, "Documents")))
+        assertFalse(QuickScanPolicy.shouldVisitDirectory(root, File(root, "Android")))
+        assertFalse(QuickScanPolicy.shouldVisitDirectory(root, File(root, "Android/media")))
     }
 
     @Test
@@ -29,6 +28,18 @@ class QuickScanPolicyTest {
         assertFalse(QuickScanPolicy.shouldVisitDirectory(root, File(root, "Android/data")))
         assertFalse(QuickScanPolicy.shouldVisitDirectory(root, File(root, "Android/obb")))
         assertFalse(QuickScanPolicy.shouldVisitDirectory(root, File(root, "Android/other")))
+    }
+
+    @Test
+    fun quickScanSelectsExecutablesAndArchivesButIgnoresPersonalMediaAndDocuments() {
+        assertTrue(QuickScanPolicy.isSecurityRelevantFile(File("update.apk")))
+        assertTrue(QuickScanPolicy.isSecurityRelevantFile(File("payload.dex")))
+        assertTrue(QuickScanPolicy.isSecurityRelevantFile(File("library.so")))
+        assertTrue(QuickScanPolicy.isSecurityRelevantFile(File("bundle.zip")))
+        assertFalse(QuickScanPolicy.isSecurityRelevantFile(File("notes.pdf")))
+        assertFalse(QuickScanPolicy.isSecurityRelevantFile(File("photo.jpg")))
+        assertFalse(QuickScanPolicy.isSecurityRelevantFile(File("video.mp4")))
+        assertFalse(QuickScanPolicy.isSecurityRelevantFile(File("music.mp3")))
     }
 
     @Test
