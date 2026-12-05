@@ -306,7 +306,11 @@ object ScanEngine {
             ScanStageRunner.failureEvidence(threatFeedStatusStage)?.let(evidence::add)
             val threatFeedStatus = threatFeedStatusStage.value
                 ?: com.antivirusalai.intel.ThreatFeedStatus(ThreatFeedFreshness.UNAVAILABLE, "STATUS_READ_FAILED")
-            val threatMatch = currentThreatFeed?.indicators?.get(hash.lowercase())\n                ?.takeIf { it.expiresAtEpochSeconds > System.currentTimeMillis() / 1000L }
+            val threatLookupNowEpochSeconds = System.currentTimeMillis() / 1000L
+            val hasActiveFileHashIndicators = currentThreatFeed?.indicators?.values
+                ?.any { it.expiresAtEpochSeconds > threatLookupNowEpochSeconds } == true
+            val threatMatch = currentThreatFeed?.indicators?.get(hash.lowercase())
+                ?.takeIf { it.expiresAtEpochSeconds > threatLookupNowEpochSeconds }
             if (threatMatch != null) {
                 val label = when (threatMatch.classification) {
                     ThreatClassification.MALWARE -> "Known malware"
@@ -496,7 +500,7 @@ object ScanEngine {
 
             val noKnownIndicatorReady = ScanVerdictPolicy.canDeclareNoKnownIndicator(
                 ScanVerdictReadiness(
-                    threatFeedAvailable = threatFeedStage.completed && currentThreatFeed != null,
+                    threatFeedAvailable = threatFeedStage.completed && currentThreatFeed != null && hasActiveFileHashIndicators,
                     threatFeedFresh = threatFeedStatusStage.completed &&
                         threatFeedStatus.freshness == ThreatFeedFreshness.UP_TO_DATE,
                     threatFeedNotTruncated = currentThreatFeed?.truncated != true,
