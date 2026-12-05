@@ -26,7 +26,7 @@ A fresh-feed non-match is not proof that a file is safe. An expired, unavailable
 - Per-type limits: 16,000 SHA-256, 2,000 URLs, 1,000 domains, 500 IPv4, 500 IPv4:port.
 - Feed validity: seven days.
 - Current URLhaus and Feodo Tracker per-indicator validity: one day.
-- Every v2 entry includes type, normalized value, family identifier, classification, provenance, confidence, first-seen time, and expiry.
+- Every v2 entry includes type, normalized value, family identifier, classification, provenance, confidence, first-seen time, and expiry. Android validates the complete signed row and source counts, but excludes an entry from lookup after its own expiry; an expired short-lived URL/IP IOC does not invalidate the remaining current feed.
 - The signed header records source counts and whether any configured per-type/total cap truncated the candidate.
 
 A truncated feed is useful intelligence but has incomplete coverage. The app must expose that state and abstain from a definitive no-match result.
