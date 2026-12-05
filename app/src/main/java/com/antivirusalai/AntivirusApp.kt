@@ -3057,7 +3057,7 @@ private fun SecurityToolsScreen(
             val rules = runCatching { ContentRuleBundleRuntime.current(context) }.getOrNull()
             val rulesState = runCatching { ContentRuleBundleRuntime.state(context) }
                 .getOrDefault(ContentRuleBundleState.INVALID)
-            Triple(Pair(feed, feedStatus), Pair(rules, rulesState), Unit)
+            Pair(Pair(feed, feedStatus), Pair(rules, rulesState))
         }
         currentFeed = snapshot.first.first
         currentFeedStatus = snapshot.first.second
