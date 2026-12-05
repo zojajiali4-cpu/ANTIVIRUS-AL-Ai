@@ -306,7 +306,7 @@ object ScanEngine {
             ScanStageRunner.failureEvidence(threatFeedStatusStage)?.let(evidence::add)
             val threatFeedStatus = threatFeedStatusStage.value
                 ?: com.antivirusalai.intel.ThreatFeedStatus(ThreatFeedFreshness.UNAVAILABLE, "STATUS_READ_FAILED")
-            val threatMatch = currentThreatFeed?.indicators?.get(hash.lowercase())
+            val threatMatch = currentThreatFeed?.indicators?.get(hash.lowercase())\n                ?.takeIf { it.expiresAtEpochSeconds > System.currentTimeMillis() / 1000L }
             if (threatMatch != null) {
                 val label = when (threatMatch.classification) {
                     ThreatClassification.MALWARE -> "Known malware"
