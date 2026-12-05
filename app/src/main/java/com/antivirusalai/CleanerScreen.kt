@@ -181,6 +181,8 @@ fun CleanerScreen(fa: Boolean, onBack: () -> Unit) {
     ) {
         hasBroadAccess = hasCleanerBroadAccess(context)
         if (hasBroadAccess && globalCacheClearPending) {
+            globalCacheClearPending = false
+            globalCacheBytesCleared = null
             globalCacheBytesBefore = readCleanerStorageStats()?.availableBytes
             globalCacheClearLauncher.launch(Intent(StorageManager.ACTION_CLEAR_APP_CACHE))
         } else if (globalCacheClearPending) {
@@ -486,7 +488,9 @@ fun CleanerScreen(fa: Boolean, onBack: () -> Unit) {
                     onClick = {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                             globalCacheClearPending = true
+                            globalCacheBytesCleared = null
                             if (hasCleanerBroadAccess(context)) {
+                                globalCacheClearPending = false
                                 globalCacheBytesBefore = readCleanerStorageStats()?.availableBytes
                                 globalCacheClearLauncher.launch(Intent(StorageManager.ACTION_CLEAR_APP_CACHE))
                             } else {
