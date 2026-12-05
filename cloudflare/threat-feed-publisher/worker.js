@@ -1,4 +1,4 @@
-const API_URL = "https://api.tweetfeed.live/v1/week/sha256/malware";
+const API_URL = "https://api.tweetfeed.live/v1/week/sha256";
 const DAY = 86400;
 const MAX_ENTRIES = 16000;
 const KEY_ID = "alai-release-2026b";
@@ -157,7 +157,7 @@ export default {
     if (request.method === "GET" && url.pathname === "/health") {
       return Response.json({
         service: "ANTIVIRUS-AL-AI threat publisher",
-        schedule: "hourly",
+        schedule: "every 15 minutes",
         source: API_URL,
         cache: "If-None-Match / If-Modified-Since",
         classification: "SUSPICIOUS"
