@@ -1191,6 +1191,7 @@ private fun DashboardScreen(
     val nowEpochSeconds = System.currentTimeMillis() / 1000L
     val activeHashCount = currentThreatFeed?.indicators?.values
         ?.count { it.expiresAtEpochSeconds > nowEpochSeconds } ?: 0
+    val networkIocCount = currentThreatFeed?.networkIndicators?.size ?: 0
     val feedReady = currentThreatFeed != null &&
         threatFeedStatus.freshness == ThreatFeedFreshness.UP_TO_DATE &&
         activeHashCount > 0
@@ -1210,8 +1211,8 @@ private fun DashboardScreen(
     val ruleVersion = currentContentRules?.version
     val threatIntelDetail = tr(
         fa,
-        "هش $activeHashCount${feedVersion?.let { " · v$it" } ?: ""} / قواعد $ruleCount${ruleVersion?.let { " · v$it" } ?: ""}",
-        "$activeHashCount active hashes${feedVersion?.let { " · v$it" } ?: ""} / $ruleCount rules${ruleVersion?.let { " · v$it" } ?: ""}"
+        "هش $activeHashCount · شاخص شبکه $networkIocCount (فراداده) ${feedVersion?.let { "· v$it" } ?: ""} / قواعد $ruleCount${ruleVersion?.let { "· v$it" } ?: ""}",
+        "$activeHashCount active hashes · $networkIocCount network IOCs (metadata only) ${feedVersion?.let { "· v$it" } ?: ""} / $ruleCount rules${ruleVersion?.let { "· v$it" } ?: ""}"
     )
     Column(verticalArrangement = Arrangement.spacedBy(23.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -3116,6 +3117,7 @@ private fun SecurityToolsScreen(
     val nowEpochSeconds = System.currentTimeMillis() / 1000L
     val activeHashCount = currentFeed?.indicators?.values
         ?.count { it.expiresAtEpochSeconds > nowEpochSeconds } ?: 0
+    val networkIocCount = currentFeed?.networkIndicators?.size ?: 0
     val feedIsCurrent = currentFeed != null &&
         currentFeedStatus.freshness == ThreatFeedFreshness.UP_TO_DATE &&
         activeHashCount > 0
@@ -3126,7 +3128,7 @@ private fun SecurityToolsScreen(
         currentFeed?.truncated == true -> tr(fa, "فید محدودشده", "Feed is truncated")
         currentFeedStatus.freshness == ThreatFeedFreshness.STALE -> tr(fa, "فید هش منقضی شده", "Hash feed is stale")
         currentFeed != null && activeHashCount == 0 -> tr(fa, "هیچ هش فایل فعالی وجود ندارد", "No active file-hash indicators")
-        feedIsCurrent -> tr(fa, "فید هش معتبر · $activeHashCount هش فعال · نسخه ${currentFeed?.version}", "Valid hash feed · $activeHashCount active hashes · v${currentFeed?.version}")
+        feedIsCurrent -> tr(fa, "فید هش معتبر · $activeHashCount هش فعال · $networkIocCount شاخص شبکه (فراداده) · نسخه ${currentFeed?.version}", "Valid hash feed · $activeHashCount active hashes · $networkIocCount network IOCs (metadata only) · v${currentFeed?.version}")
         else -> tr(fa, "فید هش معتبر در دسترس نیست", "No valid hash feed is available")
     }
     val contentRuleStatusSummary = when {
