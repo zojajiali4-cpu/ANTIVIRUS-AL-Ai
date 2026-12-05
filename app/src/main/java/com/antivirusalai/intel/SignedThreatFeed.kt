@@ -130,7 +130,7 @@ class EcdsaP256KeyringVerifier(keys: Map<String, PublicKey>) : FeedSignatureVeri
 object ThreatFeedReleaseTrustAnchor {
     const val KEY_ID = "alai-release-2026b"
     const val PUBLIC_KEY_X509_B64 =
-        "MFkwEwYHKoZIzj0DAQcDQgAER2XlnuJWF1RprDGwOJMHc13H3ivIeku19Bl/PFRh7n26WAMsY83+G8UuKfDCwpvT1Yj4v0kqkDlhau7Q14IhnQ=="
+        "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAER2XlnuJWF1RprDGwOJMHc13H3ivIeku19Bl/PFRh7n26WAMsY83+G8UuKfDCwpvT1Yj4v0kqkDlhau7Q14IhnQ=="
 
     private const val LEGACY_KEY_ID = "alai-release-2026"
     private const val LEGACY_PUBLIC_KEY_X509_B64 =
