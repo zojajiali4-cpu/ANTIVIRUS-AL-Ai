@@ -1315,6 +1315,8 @@ private fun SecurityToolsScreen(
             Text(tr(fa, "وضعیت هر قابلیت به‌صورت شفاف مشخص شده است.", "Every module is labelled by its actual implementation status."), color = TextSecondary, fontSize = 12.sp)
         }
 
+        DeviceCacheCleanupCard(fa = fa)
+
         ToolModuleCard(
             icon = "lock",
             title = tr(fa, "قرنطینه رمزنگاری‌شده", "Encrypted quarantine"),
