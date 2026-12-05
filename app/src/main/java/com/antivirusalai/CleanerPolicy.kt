@@ -45,6 +45,10 @@ internal object CleanerPolicy {
         return segments.size >= 2 && !segments[1].equals("media", ignoreCase = true)
     }
 
+    /** A cleanup candidate must never resolve through a symbolic link. */
+    fun isSymbolicLink(candidate: File): Boolean =
+        runCatching { java.nio.file.Files.isSymbolicLink(candidate.toPath()) }.getOrDefault(true)
+
     fun isWithinRoot(candidate: File, root: File): Boolean {
         val candidatePath = runCatching { candidate.canonicalPath }.getOrNull() ?: return false
         val rootPath = runCatching { root.canonicalPath }.getOrNull() ?: return false
