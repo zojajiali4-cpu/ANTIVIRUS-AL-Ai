@@ -1176,17 +1176,18 @@ private fun DashboardScreen(
     onOpenSettings: () -> Unit
 ) {
     val context = LocalContext.current
-    val intelligenceSnapshot = remember(context, threatIntelRefreshGeneration) {
-        val feed = ThreatFeedRuntime.currentFeed(context)
-        val feedStatus = ThreatFeedRuntime.status(context)
-        val rules = ContentRuleBundleRuntime.current(context)
-        val rulesState = ContentRuleBundleRuntime.state(context)
-        listOf(feed, feedStatus, rules, rulesState)
+    val currentThreatFeed = remember(context, threatIntelRefreshGeneration) {
+        ThreatFeedRuntime.currentFeed(context)
     }
-    val currentThreatFeed = intelligenceSnapshot[0] as com.antivirusalai.intel.SignedThreatFeed?
-    val threatFeedStatus = intelligenceSnapshot[1] as com.antivirusalai.intel.ThreatFeedStatus
-    val currentContentRules = intelligenceSnapshot[2] as com.antivirusalai.intel.SignedContentRuleBundle?
-    val contentRuleState = intelligenceSnapshot[3] as ContentRuleBundleState
+    val threatFeedStatus = remember(context, threatIntelRefreshGeneration) {
+        ThreatFeedRuntime.status(context)
+    }
+    val currentContentRules = remember(context, threatIntelRefreshGeneration) {
+        ContentRuleBundleRuntime.current(context)
+    }
+    val contentRuleState = remember(context, threatIntelRefreshGeneration) {
+        ContentRuleBundleRuntime.state(context)
+    }
     val nowEpochSeconds = System.currentTimeMillis() / 1000L
     val activeHashCount = currentThreatFeed?.indicators?.values
         ?.count { it.expiresAtEpochSeconds > nowEpochSeconds } ?: 0
