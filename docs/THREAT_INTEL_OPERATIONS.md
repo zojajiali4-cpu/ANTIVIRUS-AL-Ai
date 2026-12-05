@@ -6,7 +6,7 @@ The live hash-reputation feed is served at:
 
 `https://antivirus-al-ai-api.zojajiali4.workers.dev/v1/threat-feed/latest`
 
-The isolated Cloudflare publisher Worker `antivirus-al-ai-threat-publisher` runs hourly and reads the seven most recent dated CSV files from the public TweetFeed repository. It imports only valid SHA-256 values carrying an explicit malware/ransomware/trojan/virus/infostealer/backdoor tag. Phishing-only entries and URL/domain/IP rows are excluded from the file-hash scanner feed.
+The isolated Cloudflare publisher Worker `antivirus-al-ai-threat-publisher` runs hourly and reads the official TweetFeed JSON API at `https://api.tweetfeed.live/v1/week/sha256/malware`. It imports only valid SHA-256 values carrying an explicit malware/ransomware/trojan/virus/infostealer/backdoor tag. Phishing-only entries and URL/domain/IP rows are excluded from the file-hash scanner feed.
 
 TweetFeed metadata is released under CC0-1.0. Because its indicators are community-reported and are not independently validated by AL AI, the feed marks them `SUSPICIOUS` with confidence 60; it does not claim that every reported file is confirmed malware and must not automatically quarantine a file solely from this source. The publisher preserves earliest/latest observation timestamps, deduplicates hashes, rejects future/older-than-seven-day observations, and refuses to publish an empty feed or replace the current snapshot when any required daily CSV is unavailable.
 
