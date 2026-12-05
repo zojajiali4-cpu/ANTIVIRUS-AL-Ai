@@ -245,8 +245,8 @@ object DeviceScanEngine {
                 skipped++
                 failures += FolderScanFailure(
                     file.name,
-                    if (deep) "The 25 GB deep-scan data budget was reached; this file was recorded as not scanned."
-                    else "The 25 GB quick-scan data budget was reached; this file was recorded as not scanned."
+                    if (deep) "The ${totalByteLimit / (1024L * 1024L)} MB deep-scan data budget was reached; this file was recorded as not scanned."
+                    else "The ${totalByteLimit / (1024L * 1024L)} MB quick-scan data budget was reached; this file was recorded as not scanned."
                 )
                 if (totalBytes >= totalByteLimit) budgetExhausted = true
             } else {
@@ -306,8 +306,8 @@ object DeviceScanEngine {
                 skipped += remaining
                 failures += FolderScanFailure(
                     "Remaining files",
-                    if (deep) "The remaining $remaining file(s) were recorded as not scanned after the 25 GB deep-scan data budget."
-                    else "The remaining $remaining file(s) were recorded as not scanned after the 25 GB quick-scan data budget."
+                    if (deep) "The remaining $remaining file(s) were recorded as not scanned after the ${totalByteLimit / (1024L * 1024L)} MB deep-scan data budget."
+                    else "The remaining $remaining file(s) were recorded as not scanned after the ${totalByteLimit / (1024L * 1024L)} MB quick-scan data budget."
                 )
                 break
             }

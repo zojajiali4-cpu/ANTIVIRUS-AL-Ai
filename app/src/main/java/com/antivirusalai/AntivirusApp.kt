@@ -2624,7 +2624,21 @@ private fun BatchScanSummaryCard(
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold
                     )
-                    report.failures.take(30).forEach { failure -> Text(failure.name + ": " + failure.reason, color = TextSecondary, fontSize = 10.sp) }
+                    if (deep || showAllResults) {
+                        report.failures.take(30).forEach { failure ->
+                            Text(failure.name + ": " + failure.reason, color = TextSecondary, fontSize = 10.sp)
+                        }
+                    } else {
+                        Text(
+                            tr(
+                                fa,
+                                "جزئیات فنی در گزارش ذخیره شده‌اند؛ اسکن سریع فقط خلاصه موارد را نشان می‌دهد تا فایل‌های خارج از محدوده به‌اشتباه تهدید تلقی نشوند.",
+                                "Technical details are saved in the report. Quick scan shows a concise summary so out-of-scope files are not mistaken for threats."
+                            ),
+                            color = TextSecondary,
+                            fontSize = 10.sp
+                        )
+                    }
                 }
             }
             if (report.truncated) {
