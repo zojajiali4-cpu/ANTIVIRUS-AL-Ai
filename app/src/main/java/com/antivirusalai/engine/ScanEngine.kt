@@ -156,13 +156,7 @@ object ScanEngine {
                         headerPrefixSize += prefixBytesFromChunk
                         if (headerPrefixSize == headerPrefix.size) {
                             headerDecisionMade = true
-                            val zipContainer = headerPrefix[0] == 'P'.code.toByte() &&
-                                headerPrefix[1] == 'K'.code.toByte()
-                            val elfBinary = headerPrefix[0] == 0x7f.toByte() &&
-                                headerPrefix[1] == 'E'.code.toByte() &&
-                                headerPrefix[2] == 'L'.code.toByte() &&
-                                headerPrefix[3] == 'F'.code.toByte()
-                            if (zipContainer || elfBinary) {
+                            if (FormatStaticAnalyzer.requiresRandomAccessAnalysis(headerPrefix)) {
                                 temp = File.createTempFile("alai-scan-", ".bin", context.cacheDir)
                                 tempSink = FileOutputStream(temp!!)
                                 tempSink!!.write(headerPrefix)
