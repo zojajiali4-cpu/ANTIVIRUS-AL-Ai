@@ -19,7 +19,7 @@ data class ThreatFeedStatus(val freshness: ThreatFeedFreshness, val detailCode: 
 object ThreatFeedRuntime {
     const val RELEASE_KEY_ID = ThreatFeedReleaseTrustAnchor.KEY_ID
     const val FEED_URL =
-        "https://raw.githubusercontent.com/zojajiali4-cpu/ANTIVIRUS-AL-Ai/security-feed/threat-feed/latest.alfeed"
+        "https://antivirus-al-ai-api.zojajiali4.workers.dev/v1/threat-feed/latest"
 
     private val hashPattern = Regex("[0-9a-fA-F]{64}")
     private val cacheLock = Any()
