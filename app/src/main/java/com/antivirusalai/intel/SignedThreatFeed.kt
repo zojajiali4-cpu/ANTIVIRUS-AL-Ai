@@ -122,6 +122,24 @@ class EcdsaP256KeyringVerifier(keys: Map<String, PublicKey>) : FeedSignatureVeri
     }
 }
 
+/**
+ * Single Android trust anchor shared by the hash-feed and content-rule verifiers.
+ * Only this public key is packaged in the app; the matching private key stays in
+ * the protected publisher environment.
+ */
+object ThreatFeedReleaseTrustAnchor {
+    const val KEY_ID = "alai-release-2026"
+    const val PUBLIC_KEY_X509_B64 =
+        "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEM1szM5WLCBP0KDTXsrVfBdPxErB4sVo4mhY+duhjfDP5MwASTx0pLor3mSL7dLRwX/gZpi6odLquz/BfIGSafg=="
+
+    val publicKey: PublicKey by lazy {
+        EcdsaP256KeyringVerifier.decodeX509PublicKey(PUBLIC_KEY_X509_B64)
+    }
+
+    fun verifier(): FeedSignatureVerifier =
+        EcdsaP256KeyringVerifier(mapOf(KEY_ID to publicKey))
+}
+
 object SignedThreatFeedParser {
     const val FORMAT_HEADER = "ALAI-THREAT-FEED/1"
     const val MULTI_SOURCE_FORMAT_HEADER = "ALAI-THREAT-FEED/2"
@@ -285,7 +303,7 @@ object SignedThreatFeedParser {
                 firstSeen = parsePositiveLong("first_seen=" + fields[6], "first_seen=")
                 itemExpires = parsePositiveLong("expires_at=" + fields[7], "expires_at=")
                 if (firstSeen > nowEpochSeconds + ALLOWED_CLOCK_SKEW_SECONDS ||
-                    itemExpires <= nowEpochSeconds || itemExpires <= firstSeen || itemExpires > expires
+                    itemExpires <= firstSeen || itemExpires > expires
                 ) fail(FeedValidationCode.INVALID_FIELD, "Invalid IOC timestamps.")
             }
             if (!FAMILY_PATTERN.matches(family)) fail(FeedValidationCode.INVALID_INDICATOR, "Invalid family identifier.")
@@ -295,16 +313,23 @@ object SignedThreatFeedParser {
             }
             previousKey = key
 
+            // Validate every signed entry and count its provenance, but do not
+            // expose an IOC after its own signed expiry. A short-lived URL/IP
+            // indicator must not invalidate an otherwise-current seven-day feed.
             if (kind == "SHA256") {
                 if (!HASH_PATTERN.matches(value)) fail(FeedValidationCode.INVALID_INDICATOR, "Invalid SHA-256.")
-                hashes[value] = ThreatIndicator(value, family, classification, sources, confidence, firstSeen, itemExpires)
+                if (itemExpires > nowEpochSeconds) {
+                    hashes[value] = ThreatIndicator(value, family, classification, sources, confidence, firstSeen, itemExpires)
+                }
             } else {
                 val type = ThreatIndicatorType.entries.firstOrNull { it.name == kind }
                     ?: fail(FeedValidationCode.INVALID_INDICATOR, "Unsupported IOC type.")
                 if (!validNetworkValue(type, value)) fail(FeedValidationCode.INVALID_INDICATOR, "Invalid network IOC value.")
-                network[type.name + "|" + value] = ThreatNetworkIndicator(
-                    type, value, family, classification, sources, confidence, firstSeen, itemExpires
-                )
+                if (itemExpires > nowEpochSeconds) {
+                    network[type.name + "|" + value] = ThreatNetworkIndicator(
+                        type, value, family, classification, sources, confidence, firstSeen, itemExpires
+                    )
+                }
             }
             if (multi) sources.forEach { observedCounts[it] = (observedCounts[it] ?: 0) + 1 }
         }
