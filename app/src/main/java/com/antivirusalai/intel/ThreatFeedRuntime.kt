@@ -6,7 +6,6 @@ import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.net.URL
-import java.security.PublicKey
 import javax.net.ssl.HttpsURLConnection
 
 /**
@@ -18,13 +17,9 @@ enum class ThreatFeedFreshness { UP_TO_DATE, STALE, UNAVAILABLE }
 data class ThreatFeedStatus(val freshness: ThreatFeedFreshness, val detailCode: String? = null)
 
 object ThreatFeedRuntime {
-    const val RELEASE_KEY_ID = "alai-release-2026"
+    const val RELEASE_KEY_ID = ThreatFeedReleaseTrustAnchor.KEY_ID
     const val FEED_URL =
-        "https://raw.githubusercontent.com/karafarin12800-del/ANTIVIRUS-AL-Ai/security-feed/threat-feed/latest.alfeed"
-
-    // Public X.509 P-256 key only. Never package the matching private signing key.
-    private const val RELEASE_PUBLIC_KEY_X509_B64 =
-        "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEM1szM5WLCBP0KDTXsrVfBdPxErB4sVo4mhY+duhjfDP5MwASTx0pLor3mSL7dLRwX/gZpi6odLquz/BfIGSafg=="
+        "https://antivirus-al-ai-api.zojajiali4.workers.dev/v1/threat-feed/latest"
 
     private val hashPattern = Regex("[0-9a-fA-F]{64}")
     private val cacheLock = Any()
@@ -41,11 +36,8 @@ object ThreatFeedRuntime {
     @Volatile
     private var cachedFeedStatus: ThreatFeedStatus? = null
 
-    private fun verifier(): FeedSignatureVerifier {
-        val key: PublicKey =
-            EcdsaP256KeyringVerifier.decodeX509PublicKey(RELEASE_PUBLIC_KEY_X509_B64)
-        return EcdsaP256KeyringVerifier(mapOf(RELEASE_KEY_ID to key))
-    }
+    private fun verifier(): FeedSignatureVerifier =
+        ThreatFeedReleaseTrustAnchor.verifier()
 
     private fun store(context: Context): SignedThreatFeedStore =
         SignedThreatFeedStore(
@@ -104,7 +96,9 @@ object ThreatFeedRuntime {
 
     fun lookup(context: Context, sha256: String): ThreatIndicator? {
         if (!hashPattern.matches(sha256)) return null
+        val now = System.currentTimeMillis() / 1000L
         return currentFeed(context)?.indicators?.get(sha256.lowercase())
+            ?.takeIf { it.expiresAtEpochSeconds > now }
     }
 
     fun currentFeed(context: Context): SignedThreatFeed? {
@@ -143,7 +137,7 @@ object ThreatFeedRuntime {
     suspend fun refresh(context: Context): SignedThreatFeed = withContext(Dispatchers.IO) {
         val url = URL(FEED_URL)
         require(url.protocol.equals("https", ignoreCase = true))
-        require(url.host.equals("raw.githubusercontent.com", ignoreCase = true))
+        require(url.host.equals("antivirus-al-ai-api.zojajiali4.workers.dev", ignoreCase = true))
 
         val connection = (url.openConnection() as HttpsURLConnection).apply {
             requestMethod = "GET"

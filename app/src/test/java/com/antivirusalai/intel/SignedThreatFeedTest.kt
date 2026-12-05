@@ -163,7 +163,12 @@ class SignedThreatFeedTest {
         }
     }
 
-    private fun signedMultiSourceFeed(pair: KeyPair, version: Long, invalidDomain: Boolean = false): ByteArray {
+    private fun signedMultiSourceFeed(
+        pair: KeyPair,
+        version: Long,
+        invalidDomain: Boolean = false,
+        itemExpiresAtEpochSeconds: Long = now + 43_200
+    ): ByteArray {
         val rows = listOf(
             listOf("DOMAIN", if (invalidDomain) "bad..example" else "bad.example", "THREATFOX.TEST", "SUSPICIOUS", "THREATFOX", "80"),
             listOf("IPV4", "203.0.113.9", "FEODO_TRACKER.TEST", "SUSPICIOUS", "FEODO_TRACKER", "95"),
@@ -186,7 +191,7 @@ class SignedThreatFeedTest {
                     .encodeToString(row[1].toByteArray(StandardCharsets.UTF_8))
                 append("entry=").append(row[0]).append('|').append(encoded).append('|')
                     .append(row[2]).append('|').append(row[3]).append('|').append(row[4]).append('|')
-                    .append(row[5]).append('|').append(now - 30).append('|').append(now + 43200).append('\n')
+                    .append(row[5]).append('|').append(now - 30).append('|').append(itemExpiresAtEpochSeconds).append('\n')
             }
         }.toByteArray(StandardCharsets.UTF_8)
         val signature = Signature.getInstance("SHA256withECDSA").run {
@@ -210,6 +215,33 @@ class SignedThreatFeedTest {
         assertEquals(1, feed.sourceCounts["URLHAUS"])
         assertEquals(1, feed.sourceCounts["FEODO_TRACKER"])
         assertEquals(false, feed.truncated)
+    }
+
+    @Test
+    fun expiredIndividualIndicatorsAreIgnoredWithoutInvalidatingFreshFeed() {
+        val pair = keyPair()
+        val feed = SignedThreatFeedParser.parse(
+            signedMultiSourceFeed(pair, version = 1, itemExpiresAtEpochSeconds = now - 1),
+            verifier(pair),
+            now
+        )
+
+        assertEquals(1L, feed.version)
+        assertEquals(0, feed.indicators.size)
+        assertEquals(0, feed.networkIndicators.size)
+        // Signed source counts cover every signed row, including expired rows.
+        assertEquals(1, feed.sourceCounts["MALWAREBAZAAR"])
+        assertEquals(1, feed.sourceCounts["THREATFOX"])
+        assertEquals(1, feed.sourceCounts["URLHAUS"])
+        assertEquals(1, feed.sourceCounts["FEODO_TRACKER"])
+    }
+
+    @Test
+    fun releaseTrustAnchorIsAValidPinnedP256Key() {
+        assertEquals("alai-release-2026b", ThreatFeedReleaseTrustAnchor.KEY_ID)
+        EcdsaP256KeyringVerifier(
+            mapOf(ThreatFeedReleaseTrustAnchor.KEY_ID to ThreatFeedReleaseTrustAnchor.publicKey)
+        )
     }
 
     @Test
