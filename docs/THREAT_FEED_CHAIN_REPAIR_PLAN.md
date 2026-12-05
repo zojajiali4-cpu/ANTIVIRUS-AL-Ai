@@ -22,8 +22,8 @@ This is a source-repair branch only. Do not build APK/AAB, run Android CI, creat
 - Expired per-indicator URL/IP/hash rows are excluded from lookup without invalidating the rest of a still-current signed feed; signed source-count validation still covers all signed rows.
 - File-hash matching rechecks the indicator's own expiry at scan time.
 - A signed feed with zero active file-hash indicators cannot enable `NO_KNOWN_INDICATOR`.
-- Dashboard and Security Tools now distinguish hash-feed state from signed content-rule state and the manual refresh attempts both independently.
-- Regression tests were added for per-indicator expiry and trust-anchor consistency. They have **not** been executed.
+- Dashboard and Security Tools now distinguish hash-feed state from signed content-rule state, display network IOCs as metadata only, show background refresh errors, and refresh after WorkManager updates. Manual refresh attempts both channels independently.
+- Regression tests were added for per-indicator expiry, trust-anchor consistency, and empty active hash coverage. Folder scans now capture one verified intelligence snapshot for the full selected-folder run, matching device-wide scans. Background refresh errors are persisted and surfaced in Security Tools. Tests have **not** been executed.
 
 ## Confirmed blockers
 
