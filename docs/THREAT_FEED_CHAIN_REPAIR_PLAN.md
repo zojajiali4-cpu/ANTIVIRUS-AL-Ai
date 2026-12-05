@@ -28,8 +28,8 @@ This is a source-repair branch only. Do not build APK/AAB, run Android CI, creat
 ## Confirmed blockers
 
 - The repository currently has no `security-feed` branch. The configured raw feed URLs therefore return 404 until a successful publisher operation creates the branch and writes the signed files.
-- Publisher workflows are restricted to `main` and use the protected `threat-feed-publisher` environment. Required private signing key, provider credentials, and operator approval settings cannot be verified from source review.
-- The repair branch is not merged into `main`; no PR was opened because the repository's Android pull-request workflow builds APK/AAB artifacts. No build, CI run, APK/AAB, or release was started.
+- Publisher workflows are present on this repair branch but are absent from `main` at the audited revision. They are restricted to `main` and use the protected `threat-feed-publisher` environment. Required private signing key, provider credentials, and operator approval settings cannot be read or verified through the connected GitHub source interface.
+- This repair branch starts from the current head of draft PR #36 (`hardening/daily-antivirus-upgrades`) and is not merged into that branch, PR #37, or `main`. No PR was opened because the repository's Android pull-request workflow builds APK/AAB artifacts. The repair branch has no associated workflow runs. No build, CI run, APK/AAB, or release was started.
 
 ## Safety and product claims
 
