@@ -1,5 +1,6 @@
 package com.antivirusalai
 
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -17,6 +18,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,6 +31,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -147,18 +152,164 @@ fun CleanerScreen(fa: Boolean, onBack: () -> Unit) {
     var storageStatsRevision by remember { mutableStateOf(0) }
     var message by remember { mutableStateOf<String?>(null) }
     var visibleLimit by remember { mutableStateOf(CLEANER_PREVIEW_COUNT) }
+    var globalCacheClearPending by remember { mutableStateOf(false) }
+    var globalCacheBytesBefore by remember { mutableStateOf<Long?>(null) }
+    var globalCacheBytesCleared by remember { mutableStateOf<Long?>(null) }
+    var appCacheConsent by remember {
+        mutableStateOf(
+            context.getSharedPreferences("alai-privacy-consent", Context.MODE_PRIVATE)
+                .getBoolean("per_app_cache_inventory_consent", false)
+        )
+    }
+    var showAppCacheConsent by remember { mutableStateOf(false) }
+    var hasUsageStatsAccess by remember { mutableStateOf(InstalledAppCacheInventory.hasUsageAccess(context)) }
+    var appCacheEntries by remember { mutableStateOf<List<InstalledAppCacheEntry>>(emptyList()) }
+    var appCacheSelectedPackages by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var appCacheSearch by remember { mutableStateOf("") }
+    var appCacheLoading by remember { mutableStateOf(false) }
+    var appCacheMessage by remember { mutableStateOf<String?>(null) }
+    var appCacheQueue by remember { mutableStateOf<List<String>>(emptyList()) }
+    var appCacheQueuePosition by remember { mutableStateOf(0) }
+    var activeCachePackage by remember { mutableStateOf<String?>(null) }
+    var cacheBytesBeforeSettings by remember { mutableStateOf<Long?>(null) }
+
+    val globalCacheClearLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val after = readCleanerStorageStats()?.availableBytes
+            val before = globalCacheBytesBefore
+            globalCacheBytesCleared = if (after != null && before != null && after >= before) after - before else null
+            message = if (fa) {
+                val freed = globalCacheBytesCleared
+                if (freed != null) "اندروید پاکسازی کش برنامه‌ها را تأیید کرد؛ افزایش فضای آزاد اندازه‌گیری‌شده: ${formatCleanerBytes(freed)}."
+                else "اندروید پاکسازی کش برنامه‌ها را تأیید کرد؛ مقدار فضای آزاد قابل اندازه‌گیری نبود."
+            } else {
+                val freed = globalCacheBytesCleared
+                if (freed != null) "Android confirmed app-cache cleanup; measured increase in free space: ${formatCleanerBytes(freed)}."
+                else "Android confirmed app-cache cleanup; freed space could not be measured."
+            }
+        } else {
+            globalCacheBytesCleared = null
+            message = cleanerTr(fa, "پاکسازی کش توسط کاربر لغو شد یا Android آن را کامل نکرد.",
+                "Cache cleanup was cancelled or Android did not complete it.")
+        }
+        globalCacheClearPending = false
+    }
 
     val settingsLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) {
         hasBroadAccess = hasCleanerBroadAccess(context)
-        message = if (hasBroadAccess) {
-            cleanerTr(fa, "دسترسی حافظه فعال شد. اکنون می‌توانی حافظهٔ مشترک را بررسی کنی.",
-                "Storage access granted. Shared storage can now be inspected.")
+        if (hasBroadAccess && globalCacheClearPending) {
+            globalCacheClearPending = false
+            globalCacheBytesCleared = null
+            globalCacheBytesBefore = readCleanerStorageStats()?.availableBytes
+            globalCacheClearLauncher.launch(Intent(StorageManager.ACTION_CLEAR_APP_CACHE))
+        } else if (globalCacheClearPending) {
+            globalCacheClearPending = false
+            message = cleanerTr(fa, "دسترسی مدیریت همه فایل‌ها فعال نشد؛ کش برنامه‌ها پاک نشد.",
+                "All-files access was not enabled; app caches were not cleared.")
         } else {
-            cleanerTr(fa, "دسترسی فعال نشد؛ می‌توانی یک پوشه را جداگانه انتخاب کنی.",
-                "Access was not granted. You can still choose an individual folder.")
+            message = if (hasBroadAccess) {
+                cleanerTr(fa, "دسترسی حافظه فعال شد. اکنون می‌توانی حافظهٔ مشترک را بررسی کنی.",
+                    "Storage access granted. Shared storage can now be inspected.")
+            } else {
+                cleanerTr(fa, "دسترسی فعال نشد؛ می‌توانی یک پوشه را جداگانه انتخاب کنی.",
+                    "Access was not granted. You can still choose an individual folder.")
+            }
         }
+    }
+
+    suspend fun refreshPerAppCacheInventory() {
+        appCacheLoading = true
+        appCacheMessage = null
+        try {
+            appCacheEntries = InstalledAppCacheInventory.load(context.applicationContext)
+            appCacheSelectedPackages = appCacheSelectedPackages.intersect(
+                appCacheEntries.map { it.packageName }.toSet()
+            )
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            appCacheMessage = when (error.message) {
+                "USAGE_ACCESS_NOT_GRANTED" -> cleanerTr(fa, "دسترسی آمار مصرف برنامه‌ها فعال نیست.", "Usage access is not enabled.")
+                else -> error.message ?: cleanerTr(fa, "فهرست حجم کش برنامه‌ها خوانده نشد.", "Could not read installed-app cache statistics.")
+            }
+        } finally {
+            appCacheLoading = false
+        }
+    }
+
+    val usageAccessLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        hasUsageStatsAccess = InstalledAppCacheInventory.hasUsageAccess(context)
+        if (hasUsageStatsAccess && appCacheConsent) {
+            scope.launch { refreshPerAppCacheInventory() }
+        } else if (!hasUsageStatsAccess) {
+            appCacheMessage = cleanerTr(fa, "دسترسی Usage Access فعال نشد؛ اندازه کش برنامه‌ها قابل خواندن نیست.",
+                "Usage Access was not enabled; per-app cache sizes cannot be read.")
+        }
+    }
+
+    val perAppSettingsLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        val packageName = activeCachePackage
+        activeCachePackage = null
+        if (packageName != null) {
+            scope.launch {
+                val before = cacheBytesBeforeSettings
+                refreshPerAppCacheInventory()
+                val after = appCacheEntries.firstOrNull { it.packageName == packageName }?.cacheBytes
+                appCacheQueuePosition = (appCacheQueuePosition + 1).coerceAtMost(appCacheQueue.size)
+                appCacheMessage = when {
+                    before != null && after != null && after < before -> cleanerTr(
+                        fa,
+                        "آمار Android کاهش تقریبی " + formatCleanerBytes(before - after) + " در کش این برنامه را نشان می‌دهد؛ این فقط اندازه‌گیری است.",
+                        "Android's statistics show an estimated " + formatCleanerBytes(before - after) + " cache decrease; this is only a measurement."
+                    )
+                    before != null && after != null -> cleanerTr(
+                        fa,
+                        "کاهش حجم کش این برنامه در آمار Android تأیید نشد؛ ممکن است کش پاک نشده یا دوباره ساخته شده باشد.",
+                        "Android did not confirm a cache-size reduction; the cache may not have been cleared or may have been recreated."
+                    )
+                    else -> cleanerTr(fa, "حجم جدید کش قابل اندازه‌گیری نبود.", "The updated cache size could not be measured.")
+                }
+            }
+        }
+    }
+
+    fun openPerAppCacheSettings(packageName: String) {
+        cacheBytesBeforeSettings = appCacheEntries.firstOrNull { it.packageName == packageName }?.cacheBytes
+        activeCachePackage = packageName
+        val intent = Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.parse("package:" + packageName)
+        )
+        runCatching { perAppSettingsLauncher.launch(intent) }.onFailure {
+            activeCachePackage = null
+            appCacheMessage = it.message ?: cleanerTr(fa, "صفحه اطلاعات این برنامه باز نشد.", "Could not open this app's information page.")
+        }
+    }
+
+    fun startSelectedCacheQueue() {
+        val queue = appCacheEntries
+            .filter { appCacheSelectedPackages.contains(it.packageName) }
+            .map { it.packageName }
+        if (queue.isEmpty()) {
+            appCacheMessage = cleanerTr(fa, "ابتدا حداقل یک برنامه را انتخاب کن.", "Select at least one app first.")
+            return
+        }
+        appCacheQueue = queue
+        appCacheQueuePosition = 0
+        appCacheMessage = cleanerTr(
+            fa,
+            "در صفحه اطلاعات هر برنامه وارد Storage شو و فقط Clear cache را بزن؛ Clear data را انتخاب نکن.",
+            "In each app's App Info screen, open Storage and tap Clear cache only; do not choose Clear data."
+        )
+        openPerAppCacheSettings(queue.first())
     }
 
     val folderPicker = rememberLauncherForActivityResult(
@@ -420,6 +571,336 @@ fun CleanerScreen(fa: Boolean, onBack: () -> Unit) {
                         cleanerTr(fa, "حجم پاک‌شده: ${formatCleanerBytes(it)}",
                             "Estimated cleared: ${formatCleanerBytes(it)}"),
                         color = CleanerSuccess, fontSize = 11.sp
+                    )
+                }
+            }
+        }
+
+        Card(colors = CardDefaults.cardColors(containerColor = CleanerSurface)) {
+            Column(
+                Modifier.fillMaxWidth().padding(15.dp),
+                verticalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                Text(
+                    cleanerTr(fa, "انتخاب برنامه‌ها برای پاک‌سازی کش", "Select apps to clear their cache"),
+                    color = CleanerTextPrimary,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    cleanerTr(
+                        fa,
+                        "حجم کش هر برنامه با آمار رسمی Android خوانده می‌شود. برای پاک‌کردن کش خصوصی هر برنامه، صفحه اطلاعات همان برنامه باز می‌شود و تأیید نهایی را خودت در Android انجام می‌دهی.",
+                        "Each app's cache size is read from Android's storage statistics. To clear its private cache, the app's Android App Info screen opens and you confirm the action there."
+                    ),
+                    color = CleanerTextSecondary,
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp
+                )
+
+                if (!appCacheConsent) {
+                    Button(
+                        onClick = { showAppCacheConsent = true },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(cleanerTr(fa, "اجازه مشاهده فهرست و حجم کش برنامه‌ها", "Allow app list and cache-size access"))
+                    }
+                } else if (!hasUsageStatsAccess) {
+                    Button(
+                        onClick = {
+                            runCatching {
+                                usageAccessLauncher.launch(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+                            }.onFailure {
+                                appCacheMessage = cleanerTr(fa, "تنظیمات Usage Access باز نشد.", "Could not open Usage Access settings.")
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(cleanerTr(fa, "فعال‌سازی دسترسی آمار مصرف برنامه‌ها", "Enable app storage statistics access"))
+                    }
+                    Text(
+                        cleanerTr(
+                            fa,
+                            "این دسترسی ویژه را باید خودت در تنظیمات Android برای ANTIVIRUS AL AI فعال کنی. برنامه فقط نام و حجم کش را محلی می‌خواند.",
+                            "You must enable this special access for ANTIVIRUS AL AI in Android Settings. The app reads names and cache sizes locally only."
+                        ),
+                        color = CleanerWarning,
+                        fontSize = 10.sp
+                    )
+                } else {
+                    Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        OutlinedButton(
+                            onClick = { scope.launch { refreshPerAppCacheInventory() } },
+                            enabled = !appCacheLoading,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                if (appCacheLoading) cleanerTr(fa, "در حال خواندن…", "Loading…")
+                                else cleanerTr(fa, "به‌روزرسانی فهرست", "Refresh app list")
+                            )
+                        }
+                        TextButton(
+                            onClick = {
+                                appCacheConsent = false
+                                context.getSharedPreferences("alai-privacy-consent", Context.MODE_PRIVATE)
+                                    .edit().putBoolean("per_app_cache_inventory_consent", false).apply()
+                                appCacheEntries = emptyList()
+                                appCacheSelectedPackages = emptySet()
+                                appCacheQueue = emptyList()
+                                appCacheMessage = cleanerTr(fa, "رضایت لغو شد.", "Consent revoked.")
+                            }
+                        ) {
+                            Text(cleanerTr(fa, "لغو رضایت", "Revoke consent"), color = CleanerAccent)
+                        }
+                    }
+                    if (appCacheEntries.isEmpty() && !appCacheLoading) {
+                        Button(
+                            onClick = { scope.launch { refreshPerAppCacheInventory() } },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(cleanerTr(fa, "خواندن برنامه‌های نصب‌شده", "Load installed apps"))
+                        }
+                    }
+                    if (appCacheEntries.isNotEmpty()) {
+                        OutlinedTextField(
+                            value = appCacheSearch,
+                            onValueChange = { appCacheSearch = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            label = { Text(cleanerTr(fa, "جستجوی برنامه", "Search apps")) }
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            TextButton(
+                                onClick = {
+                                    appCacheSelectedPackages = appCacheEntries
+                                        .filter { (it.cacheBytes ?: 0L) > 0L }
+                                        .map { it.packageName }
+                                        .toSet()
+                                }
+                            ) { Text(cleanerTr(fa, "انتخاب برنامه‌های دارای کش", "Select apps with cache")) }
+                            TextButton(onClick = { appCacheSelectedPackages = emptySet() }) {
+                                Text(cleanerTr(fa, "لغو انتخاب", "Clear selection"))
+                            }
+                        }
+                        Text(
+                            cleanerTr(
+                                fa,
+                                "برنامه‌ها: " + appCacheEntries.size + " • انتخاب‌شده: " + appCacheSelectedPackages.size,
+                                "Apps: " + appCacheEntries.size + " • Selected: " + appCacheSelectedPackages.size
+                            ),
+                            color = CleanerTextSecondary,
+                            fontSize = 10.sp
+                        )
+                        val filteredApps = appCacheEntries.filter {
+                            appCacheSearch.isBlank() ||
+                                it.label.contains(appCacheSearch, ignoreCase = true) ||
+                                it.packageName.contains(appCacheSearch, ignoreCase = true)
+                        }
+                        LazyColumn(
+                            modifier = Modifier.fillMaxWidth().height(300.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            items(filteredApps, key = { it.packageName }) { entry ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Checkbox(
+                                        checked = appCacheSelectedPackages.contains(entry.packageName),
+                                        onCheckedChange = { checked ->
+                                            appCacheSelectedPackages =
+                                                if (checked) appCacheSelectedPackages + entry.packageName
+                                                else appCacheSelectedPackages - entry.packageName
+                                        }
+                                    )
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Text(
+                                            entry.label,
+                                            color = CleanerTextPrimary,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1
+                                        )
+                                        Text(
+                                            if (entry.isSystemApp) entry.packageName + " • " + cleanerTr(fa, "سیستمی", "System")
+                                            else entry.packageName,
+                                            color = CleanerTextSecondary,
+                                            fontSize = 8.sp,
+                                            maxLines = 1
+                                        )
+                                    }
+                                    Text(
+                                        entry.cacheBytes?.let { formatCleanerBytes(it) }
+                                            ?: cleanerTr(fa, "نامشخص", "Unavailable"),
+                                        color = if ((entry.cacheBytes ?: 0L) > 0L) CleanerAccent else CleanerTextSecondary,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                        Button(
+                            onClick = { startSelectedCacheQueue() },
+                            enabled = appCacheSelectedPackages.isNotEmpty() &&
+                                appCacheQueuePosition >= appCacheQueue.size &&
+                                activeCachePackage == null,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(cleanerTr(fa, "بازکردن تنظیمات برنامه‌های انتخاب‌شده", "Open settings for selected apps"))
+                        }
+                        val nextPackage = appCacheQueue.getOrNull(appCacheQueuePosition)
+                        if (nextPackage != null && activeCachePackage == null) {
+                            Button(
+                                onClick = { openPerAppCacheSettings(nextPackage) },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                val nextName = appCacheEntries.firstOrNull { it.packageName == nextPackage }?.label
+                                    ?: nextPackage
+                                Text(
+                                    cleanerTr(
+                                        fa,
+                                        "برنامه بعدی (" + (appCacheQueuePosition + 1) + "/" + appCacheQueue.size + "): " + nextName,
+                                        "Next app (" + (appCacheQueuePosition + 1) + "/" + appCacheQueue.size + "): " + nextName
+                                    )
+                                )
+                            }
+                        } else if (appCacheQueue.isNotEmpty() && appCacheQueuePosition >= appCacheQueue.size) {
+                            Text(
+                                cleanerTr(
+                                    fa,
+                                    "تنظیمات همه برنامه‌های انتخاب‌شده باز شدند. فقط کاهش اندازه کش در آمار Android قابل گزارش است؛ حذف را برنامه به‌صورت خودکار انجام نمی‌دهد.",
+                                    "App Info was opened for every selected app. Only measured cache-size reductions can be reported; the app does not perform deletion itself."
+                                ),
+                                color = CleanerSuccess,
+                                fontSize = 10.sp,
+                                lineHeight = 15.sp
+                            )
+                        }
+                    }
+                }
+                appCacheMessage?.let {
+                    Text(it, color = CleanerWarning, fontSize = 10.sp, lineHeight = 15.sp)
+                }
+                if (showAppCacheConsent) {
+                    AlertDialog(
+                        onDismissRequest = { showAppCacheConsent = false },
+                        title = {
+                            Text(
+                                cleanerTr(fa, "رضایت برای فهرست کش برنامه‌ها", "Consent for app-cache inventory"),
+                                color = CleanerTextPrimary
+                            )
+                        },
+                        text = {
+                            Text(
+                                cleanerTr(
+                                    fa,
+                                    "ANTIVIRUS AL AI نام برنامه‌های نصب‌شده و آمار حجم کش آن‌ها را فقط روی همین دستگاه می‌خواند تا بتوانی برنامه‌ها را انتخاب کنی. محتوای فایل‌ها، حساب‌ها یا داده برنامه‌ها خوانده یا ارسال نمی‌شود. برای خواندن حجم کش باید دسترسی ویژه Usage Access را هم در تنظیمات Android فعال کنی. موافقی؟",
+                                    "ANTIVIRUS AL AI reads installed app names and their cache-size statistics locally on this device so you can select apps. It does not read or upload files, accounts or app data. Reading cache sizes also requires Usage Access in Android Settings. Do you agree?"
+                                ),
+                                color = CleanerTextSecondary,
+                                fontSize = 12.sp
+                            )
+                        },
+                        confirmButton = {
+                            TextButton(
+                                onClick = {
+                                    appCacheConsent = true
+                                    context.getSharedPreferences("alai-privacy-consent", Context.MODE_PRIVATE)
+                                        .edit().putBoolean("per_app_cache_inventory_consent", true).apply()
+                                    showAppCacheConsent = false
+                                    hasUsageStatsAccess = InstalledAppCacheInventory.hasUsageAccess(context)
+                                    if (hasUsageStatsAccess) scope.launch { refreshPerAppCacheInventory() }
+                                }
+                            ) { Text(cleanerTr(fa, "موافقم", "Agree")) }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { showAppCacheConsent = false }) {
+                                Text(cleanerTr(fa, "انصراف", "Cancel"))
+                            }
+                        },
+                        containerColor = CleanerSurfaceSoft
+                    )
+                }
+            }
+        }
+
+        Card(colors = CardDefaults.cardColors(containerColor = CleanerSurface)) {
+            Column(
+                Modifier.fillMaxWidth().padding(15.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    cleanerTr(fa, "کش سایر برنامه‌های دستگاه", "Other apps' device caches"),
+                    color = CleanerTextPrimary,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    cleanerTr(
+                        fa,
+                        "این عملیات از مسیر رسمی Android درخواست پاکسازی کش برنامه‌ها را می‌دهد. اگر دسترسی مدیریت همه فایل‌ها فعال نباشد، ابتدا تنظیمات مجوز باز می‌شود؛ سپس خود Android پنجره تأیید پاکسازی را نمایش می‌دهد.",
+                        "This uses Android's official system flow to request app-cache cleanup. If All files access is not enabled, its settings page opens first; Android then presents its own cache-cleanup confirmation."
+                    ),
+                    color = CleanerTextSecondary,
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp
+                )
+                Button(
+                    onClick = {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                            globalCacheClearPending = true
+                            globalCacheBytesCleared = null
+                            if (hasCleanerBroadAccess(context)) {
+                                globalCacheClearPending = false
+                                globalCacheBytesBefore = readCleanerStorageStats()?.availableBytes
+                                globalCacheClearLauncher.launch(Intent(StorageManager.ACTION_CLEAR_APP_CACHE))
+                            } else {
+                                val accessIntent = Intent(
+                                    Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                                    Uri.parse("package:${context.packageName}")
+                                )
+                                runCatching { settingsLauncher.launch(accessIntent) }.onFailure {
+                                    globalCacheClearPending = false
+                                    message = cleanerTr(fa, "تنظیمات دسترسی Android باز نشد.",
+                                        "Android storage-access settings could not be opened.")
+                                }
+                            }
+                        }
+                    },
+                    enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !scanning && !deleting,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(cleanerTr(fa, "درخواست پاکسازی کش برنامه‌ها", "Request app-cache cleanup"))
+                }
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+                    Text(
+                        cleanerTr(fa, "این قابلیت رسمی به Android 11 یا بالاتر نیاز دارد.",
+                            "This official system feature requires Android 11 or later."),
+                        color = CleanerWarning,
+                        fontSize = 10.sp
+                    )
+                } else {
+                    Text(
+                        cleanerTr(
+                            fa,
+                            "فقط کش‌هایی که Android در این فرایند اجازه پاکسازی‌شان را بدهد حذف می‌شوند. داده برنامه‌ها، حساب‌ها، تنظیمات و فایل‌های شخصی دست‌نخورده می‌مانند. کش خصوصی داخلی تک‌تک برنامه‌ها و کش سطح سیستم قابل حذف مستقیم توسط اپ معمولی نیست.",
+                            "Only caches Android permits in this system flow are cleared. App data, accounts, settings and personal files remain untouched. A regular app cannot directly delete every app's private internal cache or system-level cache."
+                        ),
+                        color = CleanerWarning,
+                        fontSize = 10.sp,
+                        lineHeight = 15.sp
+                    )
+                }
+                globalCacheBytesCleared?.let { bytes ->
+                    Text(
+                        cleanerTr(fa, "افزایش فضای آزاد اندازه‌گیری‌شده: ${formatCleanerBytes(bytes)}",
+                            "Measured increase in free space: ${formatCleanerBytes(bytes)}"),
+                        color = CleanerSuccess,
+                        fontSize = 11.sp
                     )
                 }
             }

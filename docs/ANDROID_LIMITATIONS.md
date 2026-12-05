@@ -2,13 +2,23 @@
 
 ## Requested capabilities and user consent
 
-The manifest requests `MANAGE_EXTERNAL_STORAGE` for broad shared-storage scanning and `QUERY_ALL_PACKAGES` for installed-app APK inventory. These permissions are sensitive. The app must clearly disclose their purpose, request user authorization through Android, and pass Google Play declaration/review where applicable. A permission being technically requestable does not mean Play has approved its use.
+The manifest requests `MANAGE_EXTERNAL_STORAGE` for broad shared-storage scanning, `QUERY_ALL_PACKAGES` for installed-app APK inventory, and `PACKAGE_USAGE_STATS` for the user-approved per-app cache-size list. These are sensitive access paths. The app explains their purpose, keeps installed-app inventory and cache statistics on-device, and sends the user to Android Settings for special access. Google Play declaration/review remains required where applicable.
 
 ## What the current app can inspect
 
 - Readable shared-storage files Android exposes after the user grants the relevant access, within explicit scan limits: quick scan 350 files/1 GiB; deep scan 10,000 files/5 GiB; 200 MiB per file.
 - APK archives that are readable from shared storage or exposed through package metadata.
 - Package metadata exposed by Android's PackageManager: declared permissions, components, target SDK, and signing-certificate information where available.
+- Per-app cache sizes from `StorageStatsManager.queryStatsForPackage`, after explicit in-app consent and the user enabling Android's Usage Access special access.
+
+## Per-app cache cleanup
+
+- The cleaner lists installed packages, displays Android-reported cache sizes, supports search and multi-selection, and opens each selected package's Android App Info screen in sequence.
+- On that screen the user must choose Storage and tap **Clear cache**. The app cannot silently invoke that button or directly delete another app's private internal cache.
+- Cache statistics are read again after returning from Settings. The cleaner reports only a measured decrease and does not claim that opening App Info itself cleared anything.
+- The separate `StorageManager.ACTION_CLEAR_APP_CACHE` action requests system-managed cleanup of eligible external app caches; it does not offer per-app selection and does not clear private app data or the system cache partition.
+- **Clear data** must never be used for cache cleanup. Accounts, settings, app data and personal files remain untouched.
+
 - SHA-256 hashes calculated locally, then checked against the currently installed authenticated feed.
 - A harmless EICAR test string used only for scanner regression checks.
 
