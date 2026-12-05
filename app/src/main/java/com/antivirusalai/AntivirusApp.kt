@@ -1162,21 +1162,23 @@ private fun DashboardScreen(
     val threatFeedStatus = ThreatFeedRuntime.status(context)
     val currentContentRules = ContentRuleBundleRuntime.current(context)
     val contentRuleState = ContentRuleBundleRuntime.state(context)
+    val nowEpochSeconds = System.currentTimeMillis() / 1000L
+    val activeHashCount = currentThreatFeed?.indicators?.values
+        ?.count { it.expiresAtEpochSeconds > nowEpochSeconds } ?: 0
     val feedReady = currentThreatFeed != null &&
-        threatFeedStatus.freshness == ThreatFeedFreshness.UP_TO_DATE
+        threatFeedStatus.freshness == ThreatFeedFreshness.UP_TO_DATE &&
+        activeHashCount > 0
     val rulesReady = currentContentRules != null &&
         contentRuleState == ContentRuleBundleState.CURRENT
     val threatIntelReady = feedReady && rulesReady && currentThreatFeed?.truncated != true
     val threatIntelLabel = when {
-        threatIntelReady -> tr(fa, "فعال", "Ready")
         currentThreatFeed?.truncated == true -> tr(fa, "ناقص", "Incomplete")
         threatFeedStatus.freshness == ThreatFeedFreshness.STALE -> tr(fa, "منقضی", "Stale")
+        currentThreatFeed != null && activeHashCount == 0 -> tr(fa, "هش فعال ندارد", "No active file hashes")
+        threatIntelReady -> tr(fa, "فعال", "Ready")
         !feedReady -> tr(fa, "فید معتبر موجود نیست", "No valid hash feed")
         else -> tr(fa, "قواعد محتوایی موجود نیست", "Content rules unavailable")
     }
-    val nowEpochSeconds = System.currentTimeMillis() / 1000L
-    val activeHashCount = currentThreatFeed?.indicators?.values
-        ?.count { it.expiresAtEpochSeconds > nowEpochSeconds } ?: 0
     val ruleCount = currentContentRules?.rules?.size ?: 0
     val feedVersion = currentThreatFeed?.version
     val ruleVersion = currentContentRules?.version
@@ -3056,25 +3058,32 @@ private fun SecurityToolsScreen(
             onToggleProtection(true)
         }
     }
-    val feedIsCurrent = currentFeed != null &&
-        currentFeedStatus.freshness == ThreatFeedFreshness.UP_TO_DATE
-    val contentRulesAreCurrent = currentContentRules != null &&
-        currentContentRuleState == ContentRuleBundleState.CURRENT
-    val threatIntelReady = feedIsCurrent && contentRulesAreCurrent && currentFeed?.truncated != true
     val nowEpochSeconds = System.currentTimeMillis() / 1000L
     val activeHashCount = currentFeed?.indicators?.values
         ?.count { it.expiresAtEpochSeconds > nowEpochSeconds } ?: 0
+    val feedIsCurrent = currentFeed != null &&
+        currentFeedStatus.freshness == ThreatFeedFreshness.UP_TO_DATE &&
+        activeHashCount > 0
+    val contentRulesAreCurrent = currentContentRules != null &&
+        currentContentRuleState == ContentRuleBundleState.CURRENT
+    val threatIntelReady = feedIsCurrent && contentRulesAreCurrent && currentFeed?.truncated != true
     val feedStatusSummary = when {
         currentFeed?.truncated == true -> tr(fa, "فید محدودشده", "Feed is truncated")
-        feedIsCurrent -> tr(fa, "فید هش معتبر · $activeHashCount هش فعال · نسخه ${currentFeed?.version}", "Valid hash feed · $activeHashCount active hashes · v${currentFeed?.version}")
         currentFeedStatus.freshness == ThreatFeedFreshness.STALE -> tr(fa, "فید هش منقضی شده", "Hash feed is stale")
+        currentFeed != null && activeHashCount == 0 -> tr(fa, "هیچ هش فایل فعالی وجود ندارد", "No active file-hash indicators")
+        feedIsCurrent -> tr(fa, "فید هش معتبر · $activeHashCount هش فعال · نسخه ${currentFeed?.version}", "Valid hash feed · $activeHashCount active hashes · v${currentFeed?.version}")
         else -> tr(fa, "فید هش معتبر در دسترس نیست", "No valid hash feed is available")
     }
-    val contentRuleStatusSummary = when (currentContentRuleState) {
-        ContentRuleBundleState.CURRENT -> tr(fa, "${currentContentRules?.rules?.size ?: 0} قاعده محتوایی · نسخه ${currentContentRules?.version}", "${currentContentRules?.rules?.size ?: 0} content rules · v${currentContentRules?.version}")
-        ContentRuleBundleState.MISSING -> tr(fa, "قواعد امضاشده نصب نیست", "Signed content rules are not installed")
-        ContentRuleBundleState.EXPIRED -> tr(fa, "قواعد امضاشده منقضی است", "Signed content rules have expired")
-        ContentRuleBundleState.INVALID -> tr(fa, "قواعد امضاشده نامعتبر است", "Signed content rules are invalid")
+    val contentRuleStatusSummary = when {
+        currentContentRuleState == ContentRuleBundleState.CURRENT && currentContentRules != null ->
+            tr(fa, "${currentContentRules.rules.size} قاعده محتوایی · نسخه ${currentContentRules.version}", "${currentContentRules.rules.size} content rules · v${currentContentRules.version}")
+        currentContentRuleState == ContentRuleBundleState.CURRENT ->
+            tr(fa, "وضعیت فعلی گزارش شد اما بسته قابل خواندن نیست", "Bundle reports current but could not be loaded")
+        currentContentRuleState == ContentRuleBundleState.MISSING ->
+            tr(fa, "قواعد امضاشده نصب نیست", "Signed content rules are not installed")
+        currentContentRuleState == ContentRuleBundleState.EXPIRED ->
+            tr(fa, "قواعد امضاشده منقضی است", "Signed content rules have expired")
+        else -> tr(fa, "قواعد امضاشده نامعتبر است", "Signed content rules are invalid")
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(17.dp)) {
@@ -3176,7 +3185,6 @@ private fun SecurityToolsScreen(
             }
         }
 
-        val feedForDisplay = currentFeed
         Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = SurfaceBase)) {
             Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
