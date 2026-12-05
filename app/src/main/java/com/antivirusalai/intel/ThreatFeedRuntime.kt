@@ -96,7 +96,9 @@ object ThreatFeedRuntime {
 
     fun lookup(context: Context, sha256: String): ThreatIndicator? {
         if (!hashPattern.matches(sha256)) return null
+        val now = System.currentTimeMillis() / 1000L
         return currentFeed(context)?.indicators?.get(sha256.lowercase())
+            ?.takeIf { it.expiresAtEpochSeconds > now }
     }
 
     fun currentFeed(context: Context): SignedThreatFeed? {
