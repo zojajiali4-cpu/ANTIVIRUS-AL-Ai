@@ -12,7 +12,18 @@ internal object QuickScanPolicy {
         "tar", "gz", "so", "elf", "apkm", "odex", "vdex", "oat"
     )
     private val documentExtensions = setOf(
-        "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "rtf", "xml"
+        "pdf", "doc", "docx", "docm", "dotx", "dotm",
+        "xls", "xlsx", "xlsm", "xltx", "xltm",
+        "ppt", "pptx", "pptm", "potx", "potm",
+        "rtf", "xml", "odt", "ods", "odp", "epub"
+    )
+    // These document formats are ZIP containers internally. They remain outside
+    // quick scan even though their first bytes look like an executable archive.
+    private val zipDocumentExtensions = setOf(
+        "docx", "docm", "dotx", "dotm",
+        "xlsx", "xlsm", "xltx", "xltm",
+        "pptx", "pptm", "potx", "potm",
+        "odt", "ods", "odp", "epub"
     )
 
     /** Quick scan only visits common executable-ingress folders, not bulk user data. */
@@ -24,6 +35,7 @@ internal object QuickScanPolicy {
 
     fun isSecurityRelevantFile(file: File): Boolean {
         val extension = file.name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+        if (extension in zipDocumentExtensions) return false
         return extension in executableAndArchiveExtensions || hasExecutableContainerMagic(file)
     }
 

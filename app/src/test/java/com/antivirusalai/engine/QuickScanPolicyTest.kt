@@ -63,6 +63,22 @@ class QuickScanPolicyTest {
     }
 
     @Test
+    fun officeDocumentsAreNotSelectedEvenThoughTheirContainersUseZipMagic() {
+        val officeDocument = File.createTempFile("report", ".docx")
+        val spreadsheet = File.createTempFile("budget", ".xlsx")
+        try {
+            val zipHeader = byteArrayOf('P'.code.toByte(), 'K'.code.toByte(), 0x03, 0x04)
+            officeDocument.writeBytes(zipHeader)
+            spreadsheet.writeBytes(zipHeader)
+            assertFalse(QuickScanPolicy.isSecurityRelevantFile(officeDocument))
+            assertFalse(QuickScanPolicy.isSecurityRelevantFile(spreadsheet))
+        } finally {
+            officeDocument.delete()
+            spreadsheet.delete()
+        }
+    }
+
+    @Test
     fun ordinaryMediaWithMediaMagicIsNotSelectedForQuickScan() {
         val jpeg = File.createTempFile("photo", ".jpg")
         try {
