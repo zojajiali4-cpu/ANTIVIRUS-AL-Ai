@@ -23,9 +23,9 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
 PUBLIC_KEY_B64 = (
-    "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEM1szM5WLCBP0KDTXsrVfBdPxErB4sVo4mhY+duhjfDP5MwASTx0pLor3mSL7dLRwX/gZpi6odLquz/BfIGSafg=="
+    "MFkwEwYHKoZIzj0DAQcDQgAER2XlnuJWF1RprDGwOJMHc13H3ivIeku19Bl/PFRh7n26WAMsY83+G8UuKfDCwpvT1Yj4v0kqkDlhau7Q14IhnQ=="
 )
-KEY_ID = "alai-release-2026"
+KEY_ID = "alai-release-2026b"
 MB_API = "https://mb-api.abuse.ch/api/v1/"
 TF_API = "https://threatfox-api.abuse.ch/api/v1/"
 URLHAUS_EXPORT = "https://urlhaus-api.abuse.ch/v2/files/exports/{}/recent.csv"
