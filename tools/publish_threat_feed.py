@@ -388,8 +388,13 @@ def main() -> None:
     tf_key = os.environ.get("THREATFOX_AUTH_KEY", "").strip()
     urlhaus_key = os.environ.get("URLHAUS_AUTH_KEY", "").strip()
     urlhaus_ok = os.environ.get("ALAI_URLHAUS_COMMERCIAL_USE_APPROVED", "").lower() == "true"
-    feodo_enabled = os.environ.get("ALAI_ENABLE_FEODO_TRACKER", "true").lower() == "true"
+    feodo_enabled = os.environ.get("ALAI_ENABLE_FEODO_TRACKER", "false").lower() == "true"
+    feodo_commercial_use_ok = (
+        os.environ.get("ALAI_FEODO_TRACKER_COMMERCIAL_USE_APPROVED", "").lower() == "true"
+    )
 
+    if feodo_enabled and not feodo_commercial_use_ok:
+        fail("Feodo Tracker requires a separate verified commercial-use approval before publishing.")
     if not abusech_ok:
         fail("MalwareBazaar/ThreatFox require verified commercial-use entitlement before publishing.")
     if not mb_key:
