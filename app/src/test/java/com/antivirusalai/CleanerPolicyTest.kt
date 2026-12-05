@@ -9,10 +9,16 @@ import org.junit.Test
 class CleanerPolicyTest {
     @Test
     fun recognizesOnlyNarrowTemporaryExtensions() {
-        assertTrue(CleanerPolicy.isLikelyTemporaryName("download.part"))
-        assertTrue(CleanerPolicy.isLikelyTemporaryName("video.crdownload"))
         assertTrue(CleanerPolicy.isLikelyTemporaryName("session.tmp"))
-        assertTrue(CleanerPolicy.isLikelyTemporaryName("item.cache"))
+        assertTrue(CleanerPolicy.isLikelyTemporaryName("session.temp"))
+        assertFalse(CleanerPolicy.isLikelyTemporaryName("download.part"))
+        assertFalse(CleanerPolicy.isLikelyTemporaryName("video.crdownload"))
+        assertFalse(CleanerPolicy.isLikelyTemporaryName("item.cache"))
+        assertFalse(CleanerPolicy.isLikelyTemporaryName("unfinished.download"))
+        assertTrue(CleanerPolicy.needsManualReviewName("download.part"))
+        assertTrue(CleanerPolicy.needsManualReviewName("video.crdownload"))
+        assertTrue(CleanerPolicy.needsManualReviewName("item.cache"))
+        assertTrue(CleanerPolicy.needsManualReviewName("unfinished.download"))
         assertFalse(CleanerPolicy.isLikelyTemporaryName("family-photo.jpg"))
         assertFalse(CleanerPolicy.isLikelyTemporaryName("invoice.pdf"))
     }
