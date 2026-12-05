@@ -1,5 +1,6 @@
 package com.antivirusalai
 
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -147,17 +148,53 @@ fun CleanerScreen(fa: Boolean, onBack: () -> Unit) {
     var storageStatsRevision by remember { mutableStateOf(0) }
     var message by remember { mutableStateOf<String?>(null) }
     var visibleLimit by remember { mutableStateOf(CLEANER_PREVIEW_COUNT) }
+    var globalCacheClearPending by remember { mutableStateOf(false) }
+    var globalCacheBytesBefore by remember { mutableStateOf<Long?>(null) }
+    var globalCacheBytesCleared by remember { mutableStateOf<Long?>(null) }
+
+    val globalCacheClearLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val after = readCleanerStorageStats()?.availableBytes
+            val before = globalCacheBytesBefore
+            globalCacheBytesCleared = if (after != null && before != null && after >= before) after - before else null
+            message = if (fa) {
+                val freed = globalCacheBytesCleared
+                if (freed != null) "اندروید پاکسازی کش برنامه‌ها را تأیید کرد؛ افزایش فضای آزاد اندازه‌گیری‌شده: ${formatCleanerBytes(freed)}."
+                else "اندروید پاکسازی کش برنامه‌ها را تأیید کرد؛ مقدار فضای آزاد قابل اندازه‌گیری نبود."
+            } else {
+                val freed = globalCacheBytesCleared
+                if (freed != null) "Android confirmed app-cache cleanup; measured increase in free space: ${formatCleanerBytes(freed)}."
+                else "Android confirmed app-cache cleanup; freed space could not be measured."
+            }
+        } else {
+            globalCacheBytesCleared = null
+            message = cleanerTr(fa, "پاکسازی کش توسط کاربر لغو شد یا Android آن را کامل نکرد.",
+                "Cache cleanup was cancelled or Android did not complete it.")
+        }
+        globalCacheClearPending = false
+    }
 
     val settingsLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) {
         hasBroadAccess = hasCleanerBroadAccess(context)
-        message = if (hasBroadAccess) {
-            cleanerTr(fa, "دسترسی حافظه فعال شد. اکنون می‌توانی حافظهٔ مشترک را بررسی کنی.",
-                "Storage access granted. Shared storage can now be inspected.")
+        if (hasBroadAccess && globalCacheClearPending) {
+            globalCacheBytesBefore = readCleanerStorageStats()?.availableBytes
+            globalCacheClearLauncher.launch(Intent(StorageManager.ACTION_CLEAR_APP_CACHE))
+        } else if (globalCacheClearPending) {
+            globalCacheClearPending = false
+            message = cleanerTr(fa, "دسترسی مدیریت همه فایل‌ها فعال نشد؛ کش برنامه‌ها پاک نشد.",
+                "All-files access was not enabled; app caches were not cleared.")
         } else {
-            cleanerTr(fa, "دسترسی فعال نشد؛ می‌توانی یک پوشه را جداگانه انتخاب کنی.",
-                "Access was not granted. You can still choose an individual folder.")
+            message = if (hasBroadAccess) {
+                cleanerTr(fa, "دسترسی حافظه فعال شد. اکنون می‌توانی حافظهٔ مشترک را بررسی کنی.",
+                    "Storage access granted. Shared storage can now be inspected.")
+            } else {
+                cleanerTr(fa, "دسترسی فعال نشد؛ می‌توانی یک پوشه را جداگانه انتخاب کنی.",
+                    "Access was not granted. You can still choose an individual folder.")
+            }
         }
     }
 
@@ -420,6 +457,81 @@ fun CleanerScreen(fa: Boolean, onBack: () -> Unit) {
                         cleanerTr(fa, "حجم پاک‌شده: ${formatCleanerBytes(it)}",
                             "Estimated cleared: ${formatCleanerBytes(it)}"),
                         color = CleanerSuccess, fontSize = 11.sp
+                    )
+                }
+            }
+        }
+
+        Card(colors = CardDefaults.cardColors(containerColor = CleanerSurface)) {
+            Column(
+                Modifier.fillMaxWidth().padding(15.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    cleanerTr(fa, "کش سایر برنامه‌های دستگاه", "Other apps' device caches"),
+                    color = CleanerTextPrimary,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    cleanerTr(
+                        fa,
+                        "این عملیات از مسیر رسمی Android درخواست پاکسازی کش برنامه‌ها را می‌دهد. اگر دسترسی مدیریت همه فایل‌ها فعال نباشد، ابتدا تنظیمات مجوز باز می‌شود؛ سپس خود Android پنجره تأیید پاکسازی را نمایش می‌دهد.",
+                        "This uses Android's official system flow to request app-cache cleanup. If All files access is not enabled, its settings page opens first; Android then presents its own cache-cleanup confirmation."
+                    ),
+                    color = CleanerTextSecondary,
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp
+                )
+                Button(
+                    onClick = {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                            globalCacheClearPending = true
+                            if (hasCleanerBroadAccess(context)) {
+                                globalCacheBytesBefore = readCleanerStorageStats()?.availableBytes
+                                globalCacheClearLauncher.launch(Intent(StorageManager.ACTION_CLEAR_APP_CACHE))
+                            } else {
+                                val accessIntent = Intent(
+                                    Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                                    Uri.parse("package:${context.packageName}")
+                                )
+                                runCatching { settingsLauncher.launch(accessIntent) }.onFailure {
+                                    globalCacheClearPending = false
+                                    message = cleanerTr(fa, "تنظیمات دسترسی Android باز نشد.",
+                                        "Android storage-access settings could not be opened.")
+                                }
+                            }
+                        }
+                    },
+                    enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !scanning && !deleting,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(cleanerTr(fa, "درخواست پاکسازی کش برنامه‌ها", "Request app-cache cleanup"))
+                }
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+                    Text(
+                        cleanerTr(fa, "این قابلیت رسمی به Android 11 یا بالاتر نیاز دارد.",
+                            "This official system feature requires Android 11 or later."),
+                        color = CleanerWarning,
+                        fontSize = 10.sp
+                    )
+                } else {
+                    Text(
+                        cleanerTr(
+                            fa,
+                            "فقط کش‌هایی که Android در این فرایند اجازه پاکسازی‌شان را بدهد حذف می‌شوند. داده برنامه‌ها، حساب‌ها، تنظیمات و فایل‌های شخصی دست‌نخورده می‌مانند. کش خصوصی داخلی تک‌تک برنامه‌ها و کش سطح سیستم قابل حذف مستقیم توسط اپ معمولی نیست.",
+                            "Only caches Android permits in this system flow are cleared. App data, accounts, settings and personal files remain untouched. A regular app cannot directly delete every app's private internal cache or system-level cache."
+                        ),
+                        color = CleanerWarning,
+                        fontSize = 10.sp,
+                        lineHeight = 15.sp
+                    )
+                }
+                globalCacheBytesCleared?.let { bytes ->
+                    Text(
+                        cleanerTr(fa, "افزایش فضای آزاد اندازه‌گیری‌شده: ${formatCleanerBytes(bytes)}",
+                            "Measured increase in free space: ${formatCleanerBytes(bytes)}"),
+                        color = CleanerSuccess,
+                        fontSize = 11.sp
                     )
                 }
             }
