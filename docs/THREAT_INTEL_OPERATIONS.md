@@ -1,5 +1,20 @@
 # Threat intelligence operations
 
+## Active live threat feed
+
+The live hash-reputation feed is served at:
+
+`https://antivirus-al-ai-api.zojajiali4.workers.dev/v1/threat-feed/latest`
+
+The isolated Cloudflare publisher Worker `antivirus-al-ai-threat-publisher` runs hourly and reads the seven most recent dated CSV files from the public TweetFeed repository. It imports only valid SHA-256 values carrying an explicit malware/ransomware/trojan/virus/infostealer/backdoor tag. Phishing-only entries and URL/domain/IP rows are excluded from the file-hash scanner feed.
+
+TweetFeed metadata is released under CC0-1.0. Because its indicators are community-reported and are not independently validated by AL AI, the feed marks them `SUSPICIOUS` with confidence 60; it does not claim that every reported file is confirmed malware and must not automatically quarantine a file solely from this source. The publisher preserves earliest/latest observation timestamps, deduplicates hashes, rejects future/older-than-seven-day observations, and refuses to publish an empty feed or replace the current snapshot when any required daily CSV is unavailable.
+
+Each release is signed with ECDSA P-256 / SHA-256. The private PKCS#8 key is stored only as the publisher Worker's `FEED_SIGNING_KEY_PKCS8_B64` secret. The matching public key is pinned in the Android trust anchor and the API Worker's verifier under key ID `alai-release-2026b`. The app retains the previous key ID for compatibility with existing signed content-rule bundles. D1 table `signed_feeds` stores published versions; the public API reads the latest unexpired row. Feed envelope validity is 48 hours and the publisher refreshes every hour.
+
+The feed includes SHA-256 reputation only. Network IOCs are not included and no VPN/DNS/browser traffic blocking is claimed. A non-match remains “no known indicator” only when the feed and all other required scan stages are current and complete.
+
+
 ## Sources and current ingestion behavior
 
 The publisher builds a bounded metadata-only feed from four sources:
