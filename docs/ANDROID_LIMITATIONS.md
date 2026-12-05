@@ -2,13 +2,23 @@
 
 ## Requested capabilities and user consent
 
-The manifest requests `MANAGE_EXTERNAL_STORAGE` for broad shared-storage scanning and `QUERY_ALL_PACKAGES` for installed-app APK inventory. These permissions are sensitive. The app must clearly disclose their purpose, request user authorization through Android, and pass Google Play declaration/review where applicable. A permission being technically requestable does not mean Play has approved its use.
+The manifest requests `MANAGE_EXTERNAL_STORAGE` for broad shared-storage scanning, `QUERY_ALL_PACKAGES` for installed-app APK inventory, and `PACKAGE_USAGE_STATS` for the user-approved per-app cache-size list. All are sensitive access paths. The app discloses their purpose, keeps installed-app inventory and cache statistics on-device, and sends the user to Android Settings for special access. Google Play declaration/review is still required where applicable; technical availability does not mean Play has approved use.
 
 ## What the current app can inspect
 
-- Readable shared-storage files Android exposes after the user grants the relevant access, within explicit scan limits: quick scan 350 files/1 GiB; deep scan 10,000 files/5 GiB; 200 MiB per file.
+- Readable shared-storage files Android exposes after the user grants the relevant access, within explicit scan limits: quick scan 1,500 files / 512 MiB / 1,200 directory visits; deep scan 100,000 files / 25 GiB / 20,000 directory visits. Reaching a ceiling marks the scan incomplete; it must not be reported as a complete clean result.
 - APK archives that are readable from shared storage or exposed through package metadata.
 - Package metadata exposed by Android's PackageManager: declared permissions, components, target SDK, and signing-certificate information where available.
+- Installed-app cache statistics after explicit in-app consent and the user enabling Android's Usage Access special access. Cache-size estimates come from `StorageStatsManager.queryStatsForPackage`; values can be unavailable for an individual package or volume.
+
+## Per-app cache cleanup
+
+- The cleaner can list installed apps, show Android-reported cache sizes, search, and let the user select one or more packages.
+- For each selected package, the app opens that package's Android App Info screen. The user must open Storage and tap **Clear cache** in Android's UI. The app cannot press that system button or directly delete another app's private internal cache.
+- The cleaner compares reported cache statistics before and after the Settings handoff and reports only an observed decrease. This is an estimate; Android may refresh or recreate cache data.
+- The separate `StorageManager.ACTION_CLEAR_APP_CACHE` path requests Android's system-managed cleanup of eligible app external-cache directories. It does not provide per-app selection, does not clear app data, and does not wipe the system cache partition.
+- Never choose **Clear data** for a cache-only cleanup. User accounts, app settings, saved sessions, and personal files must remain untouched by the cleaner.
+
 - SHA-256 hashes calculated locally, then checked against the currently installed authenticated feed.
 - A harmless EICAR test string used only for scanner regression checks.
 

@@ -751,7 +751,7 @@ fun CleanerScreen(fa: Boolean, onBack: () -> Unit) {
                                 activeCachePackage == null,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(cleanerTr(fa, "پاک‌سازی برنامه‌های انتخاب‌شده", "Clear selected apps' caches"))
+                            Text(cleanerTr(fa, "بازکردن تنظیمات برنامه‌های انتخاب‌شده", "Open settings for selected apps"))
                         }
                         val nextPackage = appCacheQueue.getOrNull(appCacheQueuePosition)
                         if (nextPackage != null && activeCachePackage == null) {
