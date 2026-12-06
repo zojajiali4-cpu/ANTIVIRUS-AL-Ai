@@ -10,7 +10,7 @@ For support requests, bug reports, and product feedback, contact **Zojajiali4@gm
 - Release checklist and signing setup: [docs/CAFEBAZAAR_RELEASE_CHECKLIST.md](docs/CAFEBAZAAR_RELEASE_CHECKLIST.md)
 - The privacy policy is also linked from the app's Settings screen.
 - The signed release workflow does not upload packages to CafeBazaar or publish automatically. The publisher must review and upload the signed package through the developer dashboard.
-- Sensitive Android permissions and the Accessibility cleanup service must be described accurately in the store listing and review notes. A physical Samsung One UI test remains required before public distribution.
+- Enter sensitive Android permission declarations and Accessibility cleanup details accurately wherever CafeBazaar requests them in its submission or reviewer forms; keep long technical explanations out of the promotional store copy. A physical Samsung One UI test remains required before public distribution.
 
 Privacy-first Android security scanner. Current Android milestone: **0.3.0 (versionCode 3)**. The app includes a bilingual Persian/English dashboard, automatic quick/deep shared-storage scanning, a bounded local scan pipeline, an authenticated threat-feed client, and an encrypted quarantine vault.
 
