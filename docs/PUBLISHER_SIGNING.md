@@ -6,9 +6,12 @@ Pull-request CI deliberately builds a debug-signed APK and an unsigned release
 AAB preflight. Neither artifact is a Play Store release.
 
 The manual workflow
-`.github/workflows/publisher-release-signing.yml` signs a release AAB only
+`.github/workflows/publisher-release-signing.yml` signs release packages
 on `main`, through the protected GitHub Actions environment
-`publisher-release`. The job requires all five environment-scoped secrets:
+`publisher-release`. The Cafe Bazaar workflow
+`.github/workflows/cafebazaar-release.yml` uses that same environment and
+certificate pin to build both an update-ready APK and an AAB. The jobs require
+all five environment-scoped secrets:
 
 - `ANDROID_RELEASE_KEYSTORE_BASE64`: base64-encoded Android upload/release keystore
 - `ANDROID_RELEASE_KEYSTORE_PASSWORD`: keystore password
@@ -54,13 +57,19 @@ The release-signing workflow:
 1. refuses to proceed if any required secret is missing;
 2. decodes the keystore only into the ephemeral runner's temporary directory
    and sets restrictive file permissions;
-3. builds the release AAB using Gradle signing configuration sourced from
-   environment variables;
-4. verifies the JAR signature and validates the AAB archive;
-5. extracts the signer certificate SHA-256 and compares it to the separately
-   pinned `ANDROID_RELEASE_CERT_SHA256`;
-6. uploads the AAB only after the certificate pin matches; and
+3. builds the release package using Gradle signing configuration sourced from
+   environment variables and increments `versionCode` for each release run;
+4. verifies the APK and AAB signatures and validates both archives;
+5. extracts the signer certificate SHA-256 from both outputs and compares each
+   one to the separately pinned `ANDROID_RELEASE_CERT_SHA256`;
+6. uploads packages only after both certificate checks match; and
 7. removes the temporary keystore file even when a later step fails.
+
+The CI `debug.apk` and `unsigned-preflight.aab` are never release artifacts.
+A debug APK uses the Android Debug certificate and cannot update an app signed
+with the publisher certificate. An unsigned AAB is not a distributable update.
+For an already-installed Release app, keep the same application ID, the same
+publisher certificate, and a strictly larger `versionCode` on every update.
 
 Passwords and keystore bytes are never written to repository files or build
 artifacts. Back up the keystore securely: losing the upload key can complicate
