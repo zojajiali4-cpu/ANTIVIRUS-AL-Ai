@@ -11,6 +11,16 @@ on:
           - publish
         default: check-key
         required: true
+  # Publish the reviewed signed bundle after its source, publisher, or
+  # workflow is merged into main. The publisher still refuses to run unless
+  # the review and commercial-use approval secrets are explicitly true.
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/publish-content-rules.yml"
+      - "threat-intel/content-rules-reviewed.csv"
+      - "tools/publish_content_rules.py"
   schedule:
     - cron: "31 */12 * * *"
 
