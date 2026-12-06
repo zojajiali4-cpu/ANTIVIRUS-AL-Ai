@@ -87,7 +87,8 @@ object CloudBillingApi {
                 allowedProducts[products.optString(index)]?.let(::add)
             }
         }
-        val ready = root.optBoolean("checkoutReady", false) && plans.isNotEmpty()
+        val allThreePlansReady = plans == setOf("monthly", "quarterly", "annual")
+        val ready = root.optBoolean("checkoutReady", false) && allThreePlansReady
         return CloudBillingStatus(ready, if (ready) plans else emptySet())
     }
 
