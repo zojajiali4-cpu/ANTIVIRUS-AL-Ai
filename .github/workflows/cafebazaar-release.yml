@@ -1,9 +1,6 @@
 name: CafeBazaar signed release
 
 on:
-  push:
-    tags:
-      - "cafebazaar-v*"
   workflow_dispatch:
     inputs:
       confirmation:
@@ -20,7 +17,7 @@ concurrency:
 
 jobs:
   signed-release:
-    if: ${{ (github.event_name != 'workflow_dispatch' || github.event.inputs.confirmation == 'BUILD_SIGNED_RELEASE') && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/cafebazaar-v')) }}
+    if: ${{ github.ref == 'refs/heads/main' && github.event.inputs.confirmation == 'BUILD_SIGNED_RELEASE' }}
     runs-on: ubuntu-latest
     environment:
       name: publisher-release
@@ -81,11 +78,7 @@ jobs:
           keytool -list -keystore "$KEYSTORE" -storepass "$ALAI_RELEASE_STORE_PASSWORD" -alias "$ALAI_RELEASE_KEY_ALIAS" >/dev/null
           echo "ALAI_RELEASE_STORE_FILE=$KEYSTORE" >> "$GITHUB_ENV"
           VERSION_CODE=$((GITHUB_RUN_NUMBER + 3))
-          if [[ "$GITHUB_REF" =~ ^refs/tags/cafebazaar-v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
-            VERSION_NAME="${BASH_REMATCH[1]}"
-          else
-            VERSION_NAME="0.3.${GITHUB_RUN_NUMBER}"
-          fi
+          VERSION_NAME="0.3.${GITHUB_RUN_NUMBER}"
           echo "ALAI_VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
           echo "ALAI_VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
           echo "Building update version $VERSION_NAME (versionCode $VERSION_CODE)."
