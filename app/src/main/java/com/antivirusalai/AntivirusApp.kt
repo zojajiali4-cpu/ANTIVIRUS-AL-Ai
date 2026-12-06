@@ -2562,6 +2562,16 @@ private fun BatchScanSummaryCard(
                 color = TextSecondary,
                 fontSize = 11.sp
             )
+            Text(
+                tr(
+                    fa,
+                    "عدد تحلیل‌شده شمارش واقعی فایل‌های پردازش‌شده در محدودهٔ همین اسکن است؛ سقف نمایش جزئیات، سقف اسکن نیست.",
+                    "Analyzed files is the actual processed count for this scan scope; the on-screen details limit is not a scan limit."
+                ),
+                color = TextSecondary,
+                fontSize = 10.sp,
+                lineHeight = 15.sp
+            )
             val coverageLine = if (deep) {
                 tr(
                     fa,
