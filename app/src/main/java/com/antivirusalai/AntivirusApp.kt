@@ -3117,7 +3117,7 @@ private fun SecurityToolsScreen(
         activeHashCount > 0
     val contentRulesAreCurrent = currentContentRules != null &&
         currentContentRuleState == ContentRuleBundleState.CURRENT
-    val threatIntelReady = feedIsCurrent && contentRulesAreCurrent && currentFeed?.truncated != true
+    val threatIntelReady = feedIsCurrent && currentFeed?.truncated != true
     val feedSourceSummary = currentFeed?.sourceCounts
         ?.toSortedMap()
         ?.entries
@@ -3276,7 +3276,7 @@ private fun SecurityToolsScreen(
                         )
                         Text(
                             contentRuleStatusSummary,
-                            color = TextSecondary,
+                            color = if (contentRulesAreCurrent) TextSecondary else ColorWarning,
                             fontSize = 10.sp
                         )
                         if (backgroundUpdateErrors.isNotBlank()) {
