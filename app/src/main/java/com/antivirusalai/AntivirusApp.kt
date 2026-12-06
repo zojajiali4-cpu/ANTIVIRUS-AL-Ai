@@ -575,8 +575,6 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
                         ScanPictureInPicturePreview(
                             fa = fa,
                             progress = scanProgress,
-                            current = scanCurrent,
-                            total = scanTotal,
                             scanning = scanning
                         )
                     } else {
@@ -2280,7 +2278,7 @@ private fun ScanCenterScreen(
         ScanModeCard(
             icon = "file",
             title = tr(fa, "اسکن سریع", "Quick scan"),
-            description = tr(fa, "برای شروع سریع، APKهای قابل‌خواندن برنامه‌های نصب‌شده و پوشه‌های Download، Downloads، Documents، Bluetooth و Android/media بررسی می‌شوند؛ سقف این مرحله ۱٬۵۰۰ فایل یا ۵۱۲ مگابایت است. برای بررسی همه فایل‌های قابل‌دسترسی، اسکن عمیق را اجرا کن.", "Fast triage checks readable installed-app APKs and Download, Downloads, Documents, Bluetooth and Android/media. It is capped at 1,500 files or 512 MiB. Run Deep scan for all accessible shared-storage files."),
+            description = tr(fa, "اسکن سریع روی APKهای قابل‌خواندن و مسیرهای پرخطر مثل Download، Downloads، Bluetooth و Android/media تمرکز می‌کند. برای پوشش گسترده‌تر حافظه، اسکن عمیق را اجرا کن.", "Quick scan focuses on readable APKs and higher-risk locations such as Download, Downloads, Bluetooth and Android/media. Run Deep scan for broader accessible-storage coverage."),
             tag = tr(fa, "قابل استفاده", "AVAILABLE"),
             enabled = !scanning,
             onClick = onFileScan
@@ -2334,7 +2332,7 @@ private fun ScanCenterScreen(
                                 fontWeight = FontWeight.ExtraBold
                             )
                             Text(
-                                batchProgress ?: tr(fa, "فایل‌ها و APKها بدون نصب یا اجرا بررسی می‌شوند.", "Files and APKs are inspected without installation or execution."),
+                                tr(fa, "فایل‌ها و APKهای قابل‌دسترسی بدون نصب یا اجرا بررسی می‌شوند.", "Accessible files and APKs are inspected without installation or execution."),
                                 color = TextSecondary,
                                 fontSize = 10.sp,
                                 lineHeight = 15.sp,
@@ -2343,21 +2341,11 @@ private fun ScanCenterScreen(
                             )
                         }
                     }
-                    Row(
+                    LiveScanMetric(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(9.dp)
-                    ) {
-                        LiveScanMetric(
-                            modifier = Modifier.weight(1f),
-                            label = tr(fa, "موارد بررسی‌شده", "Items checked"),
-                            value = "$scanCurrent / $scanTotal"
-                        )
-                        LiveScanMetric(
-                            modifier = Modifier.weight(1f),
-                            label = tr(fa, "زمان سپری‌شده", "Elapsed time"),
-                            value = formatScanDuration(scanElapsedMs)
-                        )
-                    }
+                        label = tr(fa, "زمان سپری‌شده", "Elapsed time"),
+                        value = formatScanDuration(scanElapsedMs)
+                    )
                 }
             }
         }
@@ -2406,8 +2394,6 @@ private fun ScanCenterScreen(
 private fun ScanPictureInPicturePreview(
     fa: Boolean,
     progress: Float,
-    current: Int,
-    total: Int,
     scanning: Boolean
 ) {
     val transition = rememberInfiniteTransition(label = "scan-pip-beam")
@@ -2497,8 +2483,12 @@ private fun ScanPictureInPicturePreview(
                 maxLines = 1, overflow = TextOverflow.Ellipsis
             )
             Text("$percent%", color = Color(0xFFE7CCFF), fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
-            Text(if (total > 0) "$current / $total" else tr(fa, "آماده‌سازی…", "Preparing…"),
-                color = TextSecondary, fontSize = 9.sp, fontWeight = FontWeight.Medium)
+            Text(
+                tr(fa, if (scanning) "در حال بررسی فایل‌های قابل‌دسترسی…" else "گزارش اسکن آماده است",
+                    if (scanning) "Checking accessible files…" else "Scan report is ready"),
+                color = TextSecondary, fontSize = 9.sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
             LinearProgressIndicator(
                 progress = { progress.coerceIn(0f, 1f) },
                 modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape),
