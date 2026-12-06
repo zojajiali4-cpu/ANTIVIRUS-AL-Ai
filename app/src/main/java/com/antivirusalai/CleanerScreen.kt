@@ -662,7 +662,6 @@ fun CleanerScreen(fa: Boolean, onBack: () -> Unit) {
                                     .edit().putBoolean("per_app_cache_inventory_consent", false).apply()
                                 appCacheEntries = emptyList()
                                 appCacheSelectedPackages = emptySet()
-                                appCacheQueue = emptyList()
                                 appCacheMessage = cleanerTr(fa, "رضایت لغو شد.", "Consent revoked.")
                             }
                         ) {
