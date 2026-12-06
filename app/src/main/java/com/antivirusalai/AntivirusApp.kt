@@ -1210,8 +1210,8 @@ private fun DashboardScreen(
     val ruleVersion = currentContentRules?.version
     val threatIntelDetail = tr(
         fa,
-        "هش $activeHashCount · شاخص شبکه $networkIocCount (فراداده) ${feedVersion?.let { "· v$it" } ?: ""} / قواعد $ruleCount${ruleVersion?.let { "· v$it" } ?: ""}",
-        "$activeHashCount active hashes · $networkIocCount network IOCs (metadata only) ${feedVersion?.let { "· v$it" } ?: ""} / $ruleCount rules${ruleVersion?.let { "· v$it" } ?: ""}"
+        "هش $activeHashCount · منابع: ${currentThreatFeed?.sourceCounts?.toSortedMap()?.entries?.joinToString(", ") { it.key + ":" + it.value }.orEmpty()} · قواعد: $ruleCount",
+        "$activeHashCount active hashes · sources: ${currentThreatFeed?.sourceCounts?.toSortedMap()?.entries?.joinToString(", ") { it.key + ":" + it.value }.orEmpty()} · rules: $ruleCount"
     )
     Column(verticalArrangement = Arrangement.spacedBy(23.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -3115,11 +3115,29 @@ private fun SecurityToolsScreen(
     val contentRulesAreCurrent = currentContentRules != null &&
         currentContentRuleState == ContentRuleBundleState.CURRENT
     val threatIntelReady = feedIsCurrent && contentRulesAreCurrent && currentFeed?.truncated != true
+    val feedSourceSummary = currentFeed?.sourceCounts
+        ?.toSortedMap()
+        ?.entries
+        ?.joinToString(", ") { it.key + ":" + it.value }
+        .orEmpty()
+    val feedIssuedLabel = currentFeed?.issuedAtEpochSeconds
+        ?.takeIf { it > 0L }
+        ?.let {
+            android.text.format.DateFormat.format(
+                "yyyy-MM-dd HH:mm",
+                java.util.Date(it * 1000L)
+            ).toString()
+        }
+        .orEmpty()
     val feedStatusSummary = when {
-        currentFeed?.truncated == true -> tr(fa, "فید محدودشده", "Feed is truncated")
+        currentFeed?.truncated == true -> tr(fa, "فید ناقص است", "Feed is incomplete")
         currentFeedStatus.freshness == ThreatFeedFreshness.STALE -> tr(fa, "فید هش منقضی شده", "Hash feed is stale")
         currentFeed != null && activeHashCount == 0 -> tr(fa, "هیچ هش فایل فعالی وجود ندارد", "No active file-hash indicators")
-        feedIsCurrent -> tr(fa, "فید هش معتبر · $activeHashCount هش فعال · $networkIocCount شاخص شبکه (فراداده) · نسخه ${currentFeed?.version}", "Valid hash feed · $activeHashCount active hashes · $networkIocCount network IOCs (metadata only) · v${currentFeed?.version}")
+        feedIsCurrent -> tr(
+            fa,
+            "فید آنلاین معتبر · $activeHashCount هش فعال · نسخه ${currentFeed?.version} · منابع: $feedSourceSummary · انتشار: $feedIssuedLabel",
+            "Live signed hash feed · $activeHashCount active hashes · v${currentFeed?.version} · sources: $feedSourceSummary · issued: $feedIssuedLabel"
+        )
         else -> tr(fa, "فید هش معتبر در دسترس نیست", "No valid hash feed is available")
     }
     val contentRulesSnapshot = currentContentRules
