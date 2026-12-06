@@ -94,9 +94,6 @@ class ThreatFeedRefreshWorker(
 
             val feedReady = currentFeed != null &&
                 feedStatus.freshness == ThreatFeedFreshness.UP_TO_DATE
-            val contentRulesReady = currentRules != null &&
-                rulesState == ContentRuleBundleState.CURRENT
-
             // The SHA-256 feed is the live file-reputation channel used directly by
             // scans. Missing reviewed content rules must be reported separately,
             // but must not keep the successful hash-feed refresh in an endless retry
