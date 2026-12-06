@@ -89,6 +89,7 @@ jobs:
           APK_SIGNATURE="$("$APKSIGNER" verify --verbose --print-certs "$APK")"
           printf '%s\n' "$APK_SIGNATURE"
           grep -Fq "Signer #1 certificate SHA-256 digest:" <<< "$APK_SIGNATURE"
+          mkdir -p artifacts
           jarsigner -verify -verbose -certs "$AAB" > artifacts/aab-signature.txt
           grep -Fq "jar verified." artifacts/aab-signature.txt
           "$AAPT" dump badging "$APK" | grep -F "package: name='com.antivirusalai' versionCode='3' versionName='0.3.0'"
