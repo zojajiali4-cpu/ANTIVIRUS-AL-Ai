@@ -97,7 +97,11 @@ class ThreatFeedRefreshWorker(
             val contentRulesReady = currentRules != null &&
                 rulesState == ContentRuleBundleState.CURRENT
 
-            if (feedReady && contentRulesReady) Result.success() else Result.retry()
+            // The SHA-256 feed is the live file-reputation channel used directly by
+            // scans. Missing reviewed content rules must be reported separately,
+            // but must not keep the successful hash-feed refresh in an endless retry
+            // state. The periodic worker will retry the independent rules channel.
+            if (feedReady) Result.success() else Result.retry()
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -116,7 +120,7 @@ object ThreatFeedScheduler {
             .build()
 
         val periodic = PeriodicWorkRequestBuilder<ThreatFeedRefreshWorker>(
-            12, TimeUnit.HOURS
+            6, TimeUnit.HOURS
         )
             .setConstraints(constraints)
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.MINUTES)
@@ -136,7 +140,7 @@ object ThreatFeedScheduler {
 
         WorkManager.getInstance(context.applicationContext).enqueueUniquePeriodicWork(
             PERIODIC_WORK_NAME,
-            ExistingPeriodicWorkPolicy.KEEP,
+            ExistingPeriodicWorkPolicy.UPDATE,
             periodic
         )
         WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
