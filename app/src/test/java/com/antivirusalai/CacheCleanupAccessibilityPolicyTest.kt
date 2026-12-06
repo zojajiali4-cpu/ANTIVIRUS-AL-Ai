@@ -31,6 +31,9 @@ class CacheCleanupAccessibilityPolicyTest {
         assertTrue(CacheCleanupAccessibilityPolicy.isClearCacheLabel("Cache leeren"))
         assertTrue(CacheCleanupAccessibilityPolicy.isClearCacheLabel("Cache löschen"))
         assertTrue(CacheCleanupAccessibilityPolicy.isClearCacheLabel("مسح ذاكرة التخزين المؤقت"))
+        assertTrue(CacheCleanupAccessibilityPolicy.isClearCacheLabel("پاکسازی حافظه پنهان"))
+        assertTrue(CacheCleanupAccessibilityPolicy.isClearCacheLabel("پاک کردن حافظه نهان"))
+        assertTrue(CacheCleanupAccessibilityPolicy.isClearCacheLabel("Limpar cache"))
 
         assertFalse(CacheCleanupAccessibilityPolicy.isClearCacheLabel("Clear data"))
         assertFalse(CacheCleanupAccessibilityPolicy.isClearCacheLabel("Clear storage"))
