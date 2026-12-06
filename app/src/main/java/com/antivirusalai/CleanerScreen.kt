@@ -278,6 +278,23 @@ fun CleanerScreen(fa: Boolean, onBack: () -> Unit) {
         }
     }
 
+    fun openOwnAppInfoForRestrictedSettings() {
+        runCatching {
+            context.startActivity(
+                Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:" + context.packageName)
+                )
+            )
+        }.onFailure {
+            appCacheMessage = cleanerTr(
+                fa,
+                "صفحه اطلاعات ANTIVIRUS AL AI باز نشد.",
+                "ANTIVIRUS AL AI App Info could not be opened."
+            )
+        }
+    }
+
     fun startSelectedCacheQueue() {
         val selected = appCacheEntries.filter {
             appCacheSelectedPackages.contains(it.packageName)
@@ -782,6 +799,32 @@ fun CleanerScreen(fa: Boolean, onBack: () -> Unit) {
                                         fa,
                                         if (cacheAutomationAccepted) "بازکردن تنظیمات و فعال‌سازی پاک‌سازی" else "مشاهده توضیح و اجازهٔ پاک‌سازی انتخابی",
                                         if (cacheAutomationAccepted) "Open Settings to enable cache cleanup" else "Review disclosure and allow selected-app cleanup"
+                                    )
+                                )
+                            }
+                        }
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                            cacheAutomationAccepted && !cacheAutomationEnabled
+                        ) {
+                            Text(
+                                cleanerTr(
+                                    fa,
+                                    "نکتهٔ Android 13 به بعد: چون این نسخه با APK نصب شده، ممکن است Android دسترس‌پذیری را مسدود کند. اول در صفحه Accessibility روی سرویس ANTIVIRUS AL AI بزن و پیام Restricted settings را مشاهده کن؛ سپس به تنظیمات برنامه برگرد، منوی سه‌نقطه را بزن و Allow restricted settings را انتخاب کن. بعد دوباره به Accessibility برگرد و سرویس را روشن کن.",
+                                    "Android 13+ sideload note: Android may block Accessibility for an APK installed outside an app store. First tap the ANTIVIRUS AL AI service in Accessibility and dismiss the Restricted settings warning. Then open this app's App Info, use the three-dot menu and choose Allow restricted settings. Return to Accessibility and enable the service."
+                                ),
+                                color = CleanerWarning,
+                                fontSize = 10.sp,
+                                lineHeight = 15.sp
+                            )
+                            OutlinedButton(
+                                onClick = { openOwnAppInfoForRestrictedSettings() },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    cleanerTr(
+                                        fa,
+                                        "بازکردن اطلاعات برنامه برای Allow restricted settings",
+                                        "Open App Info for Allow restricted settings"
                                     )
                                 )
                             }
