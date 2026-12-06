@@ -6,12 +6,13 @@ Pull-request CI deliberately builds a debug-signed APK and an unsigned release
 AAB preflight. Neither artifact is a Play Store release.
 
 The manual workflow
-`.github/workflows/publisher-release-signing.yml` signs release packages
+`.github/workflows/publisher-release-signing.yml` signs a release AAB
 on `main`, through the protected GitHub Actions environment
-`publisher-release`. The Cafe Bazaar workflow
+`publisher-release`. The separate Cafe Bazaar workflow
 `.github/workflows/cafebazaar-release.yml` uses that same environment and
-certificate pin to build both an update-ready APK and an AAB. The jobs require
-all five environment-scoped secrets:
+certificate pin to build both an update-ready APK and an AAB for Cafe Bazaar.
+For direct APK installation and in-place updates, use only the Cafe Bazaar
+signed-release artifact. The five environment-scoped secrets are:
 
 - `ANDROID_RELEASE_KEYSTORE_BASE64`: base64-encoded Android upload/release keystore
 - `ANDROID_RELEASE_KEYSTORE_PASSWORD`: keystore password
@@ -52,24 +53,31 @@ read signing material merely by modifying a workflow file on a branch.
 
 ## Verification gates
 
-The release-signing workflow:
+The Cafe Bazaar signed-release workflow:
 
 1. refuses to proceed if any required secret is missing;
 2. decodes the keystore only into the ephemeral runner's temporary directory
    and sets restrictive file permissions;
-3. builds the release package using Gradle signing configuration sourced from
-   environment variables and increments `versionCode` for each release run;
-4. verifies the APK and AAB signatures and validates both archives;
-5. extracts the signer certificate SHA-256 from both outputs and compares each
-   one to the separately pinned `ANDROID_RELEASE_CERT_SHA256`;
-6. uploads packages only after both certificate checks match; and
-7. removes the temporary keystore file even when a later step fails.
+3. builds the APK and AAB using the protected Gradle release-signing config;
+4. increments `versionCode` using the workflow run number and sets a new
+   `versionName`;
+5. verifies both APK and AAB signatures and validates both archives;
+6. compares both signer fingerprints to the separately pinned
+   `ANDROID_RELEASE_CERT_SHA256`;
+7. uploads packages only after both certificate checks match; and
+8. removes the temporary keystore file even when a later step fails.
+
+The separate `publisher-release-signing.yml` workflow remains an AAB-only
+publisher-signing check; it is not the direct-install APK update path.
 
 The CI `debug.apk` and `unsigned-preflight.aab` are never release artifacts.
 A debug APK uses the Android Debug certificate and cannot update an app signed
 with the publisher certificate. An unsigned AAB is not a distributable update.
-For an already-installed Release app, keep the same application ID, the same
-publisher certificate, and a strictly larger `versionCode` on every update.
+For an already-installed Cafe Bazaar Release app, keep the same application
+ID, the same Cafe Bazaar release certificate, and a strictly larger
+`versionCode` on every update. Google Play-distributed APKs may instead use
+the Play-managed app-signing certificate, which is not necessarily the upload
+certificate used to sign the AAB.
 
 Passwords and keystore bytes are never written to repository files or build
 artifacts. Back up the keystore securely: losing the upload key can complicate
