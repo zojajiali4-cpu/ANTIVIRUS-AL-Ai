@@ -285,6 +285,7 @@ internal object AppCacheCleanupCoordinator {
             .putString(KEY_CURRENT, packageName)
             .putString(KEY_STAGE, stage)
             .putLong("stage_started_elapsed", SystemClock.elapsedRealtime())
+            .putLong(KEY_APP_INFO_READY_AT, Long.MAX_VALUE)
             .commit()
     }
 
