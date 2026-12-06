@@ -253,19 +253,47 @@ class SignedThreatFeedTest {
     }
 
     @Test
-    fun storePersistsFeedAndRejectsReplayAfterRecreation() {
+    fun storeAcceptsExactCurrentSnapshotReplayButRejectsConflictingPayload() {
         val pair = keyPair()
         val directory = Files.createTempDirectory("alai-threat-feed-").toFile()
         try {
+            val acceptedBytes = signedFeed(pair, version = 1)
             val firstStore = SignedThreatFeedStore(directory, verifier(pair)) { now }
-            firstStore.install(signedFeed(pair, version = 1))
+            firstStore.install(acceptedBytes)
             assertNotNull(firstStore.lookup("A".repeat(64)))
 
             val restartedStore = SignedThreatFeedStore(directory, verifier(pair)) { now }
             assertEquals(1L, restartedStore.loadCurrent()?.version)
+
+            // Re-downloading the exact signed snapshot is a normal no-change update.
+            assertEquals(1L, restartedStore.install(acceptedBytes).version)
+
+            // A different signed payload may never reuse an already accepted version.
+            val conflictingBytes = signedFeed(
+                pair,
+                version = 1,
+                entries = listOf(Triple("b".repeat(64), "OTHER.FAMILY", "MALWARE"))
+            )
             expectCode(FeedValidationCode.VERSION_ROLLBACK) {
-                restartedStore.install(signedFeed(pair, version = 1))
+                restartedStore.install(conflictingBytes)
             }
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun storeRepairsVersionMarkerAfterInterruptedInstall() {
+        val pair = keyPair()
+        val directory = Files.createTempDirectory("alai-threat-feed-").toFile()
+        try {
+            val store = SignedThreatFeedStore(directory, verifier(pair)) { now }
+            store.install(signedFeed(pair, version = 7))
+            assertEquals(true, File(directory, "highest-version").delete())
+
+            val restartedStore = SignedThreatFeedStore(directory, verifier(pair)) { now }
+            assertEquals(7L, restartedStore.loadCurrent()?.version)
+            assertEquals("7\\n", File(directory, "highest-version").readText(StandardCharsets.US_ASCII))
         } finally {
             directory.deleteRecursively()
         }
