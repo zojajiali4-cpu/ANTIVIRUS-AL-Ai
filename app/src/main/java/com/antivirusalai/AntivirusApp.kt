@@ -117,6 +117,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private const val SUPPORT_EMAIL = "Zojajiali4@gmail.com"
+private const val PRIVACY_POLICY_URL = "https://antivirus-al-ai-privacy.zojajiali4.workers.dev/"
 
 private val AppBackground = Color(0xFF0B0618)
 private val SurfaceBase = Color(0xFF171027)
@@ -3786,6 +3787,19 @@ private fun SettingsScreen(
     onAbout: () -> Unit,
     onFeature: (String) -> Unit
 ) {
+    val context = LocalContext.current
+    val openPrivacyPolicy: () -> Unit = {
+        runCatching {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PRIVACY_POLICY_URL)))
+        }.onFailure {
+            Toast.makeText(
+                context,
+                tr(fa, "صفحهٔ سیاست حریم خصوصی باز نشد.", "Could not open the privacy policy page."),
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
             EyebrowLabel(tr(fa, "شخصی‌سازی", "PREFERENCES"))
@@ -3804,6 +3818,13 @@ private fun SettingsScreen(
             title = tr(fa, "حریم خصوصی و داده‌ها", "Privacy and data"),
             description = tr(fa, "نحوه استفاده از فایل‌ها و داده‌ها", "How files and data are handled"),
             onClick = onPrivacy
+        )
+        SettingsRow(
+            icon = "shield",
+            title = tr(fa, "سیاست حفظ حریم خصوصی", "Privacy policy"),
+            description = tr(fa, "مشاهدهٔ سیاست عمومی فارسی و انگلیسی", "Read the public Persian and English policy"),
+            action = tr(fa, "بازکردن", "OPEN"),
+            onClick = openPrivacyPolicy
         )
         SettingsRow(
             icon = "shield",
@@ -3835,8 +3856,12 @@ private fun SettingsScreen(
             onClick = { onFeature("support") }
         )
         InfoBanner(
-            title = tr(fa, "نسخه در حال توسعه", "Development build"),
-            body = tr(fa, "این نسخه هنوز برای عرضه عمومی یا ادعای محافظت کامل آماده نیست.", "This build is not yet ready for public release or claims of complete protection."),
+            title = tr(fa, "شفافیت قابلیت‌ها", "Capability transparency"),
+            body = tr(
+                fa,
+                "این نسخه فایل‌های قابل‌دسترسی را بررسی می‌کند. عدم تطبیق با بانک تهدید تضمین ایمنی نیست؛ اسکن دادهٔ خصوصی برنامه‌های دیگر و محافظت کامل ترافیک شبکه ارائه نمی‌شود.",
+                "This version scans files Android makes accessible. A threat-feed no-match is not a safety guarantee; other apps' private data and full network traffic are not scanned."
+            ),
             warning = true
         )
     }
