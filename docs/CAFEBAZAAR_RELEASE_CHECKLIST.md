@@ -22,7 +22,7 @@
 
 این گواهی مخصوص Runner آزمایشی است و نباید برای انتشار استفاده شود. AAB با نام `unsigned-preflight` نیز بدون امضاست و قابل بارگذاری در بازار نیست.
 
-مسیر رسمی ساخت به‌روزرسانی کافه‌بازار `.github/workflows/cafebazaar-release.yml` است. این Workflow فقط از `main` یا تگ `cafebazaar-v*` اجرا می‌شود، keystore را از محیط محافظت‌شدهٔ `publisher-release` دریافت می‌کند، APK و AAB امضاشده می‌سازد و اثرانگشت هر دو را با گواهی پین‌شده مقایسه می‌کند. Workflow فقط Artifact تولید می‌کند؛ انتشار در پیشخان بازار همچنان دستی است.
+مسیر رسمی ساخت به‌روزرسانی کافه‌بازار `.github/workflows/cafebazaar-release.yml` است. پس از ادغام تغییرات در `main`، Workflow را دستی از همان شاخه اجرا و عبارت `BUILD_SIGNED_RELEASE` را وارد کنید. keystore از محیط محافظت‌شدهٔ `publisher-release` خوانده می‌شود؛ APK و AAB امضاشده ساخته و اثرانگشت هر دو با گواهی پین‌شده مقایسه می‌شود. Workflow فقط Artifact تولید می‌کند؛ انتشار در پیشخان بازار همچنان دستی است.
 
 در GitHub → Settings → Environments، محیط `publisher-release` باید فقط برای شاخهٔ `main` محافظت شود و این پنج Secret در همان محیط تنظیم شوند:
 
