@@ -3629,13 +3629,15 @@ private fun StoreScreen(
 
     Column(verticalArrangement = Arrangement.spacedBy(15.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            EyebrowLabel(tr(fa, "اشتراک شخصی و دوره آزمایشی", "PERSONAL MEMBERSHIP & FREE TRIAL"))
+            EyebrowLabel(tr(fa, "طرح رایگان و اشتراک PLUS", "FREE PLAN & PLUS MEMBERSHIP"))
             Text(tr(fa, "فروشگاه", "Store"), color = TextPrimary, fontSize = 25.sp, fontWeight = FontWeight.Bold)
             Text(
-                tr(fa, "با انتخاب هر طرح، ۱۲ روز رایگان؛ سپس تمدید همان اشتراک", "Choose a plan: 12 days free, then that subscription renews"),
+                tr(fa, "طرح پایه همیشه رایگان است؛ PLUS اختیاری است و در صورت واجد شرایط بودن ۱۲ روز آزمایشی دارد.", "The basic plan is always free. PLUS is optional, with a 12-day trial when eligible."),
                 color = TextSecondary, fontSize = 12.sp
             )
         }
+
+        FreePlanCard(fa = fa)
 
         InfoBanner(
             title = when {
@@ -3665,8 +3667,8 @@ private fun StoreScreen(
                 )
                 billingState.checkoutReady -> tr(
                     fa,
-                    "قیمت نهایی و شرایط تمدید از کافه‌بازار دریافت می‌شود. هر اشتراک برای یک حساب و یک دستگاه است.",
-                    "Final localized pricing and renewal terms come from Cafe Bazaar. Each subscription is for one account and one device."
+                    "قیمت نهایی و شرایط تمدید از کافه‌بازار دریافت می‌شود. ",
+                    "Final localized pricing and renewal terms come from Cafe Bazaar. "
                 )
                 else -> tr(
                     fa,
@@ -3680,7 +3682,7 @@ private fun StoreScreen(
         BazaarPlanCard(
             fa = fa,
             name = tr(fa, "PLUS ماهانه", "PLUS MONTHLY"),
-            duration = tr(fa, "یک ماه · اشتراک شخصی", "1 month · Personal"),
+            duration = tr(fa, "یک ماه", "1 month"),
             offer = monthly,
             planReady = billingState.checkoutReady && "monthly" in billingState.activeBasePlans,
             entitled = billingState.entitled,
@@ -3691,7 +3693,7 @@ private fun StoreScreen(
         BazaarPlanCard(
             fa = fa,
             name = tr(fa, "PLUS سه‌ماهه", "PLUS 3 MONTHS"),
-            duration = tr(fa, "سه ماه · اشتراک شخصی", "3 months · Personal"),
+            duration = tr(fa, "سه ماه", "3 months"),
             offer = quarterly,
             planReady = billingState.checkoutReady && "quarterly" in billingState.activeBasePlans,
             entitled = billingState.entitled,
@@ -3702,7 +3704,7 @@ private fun StoreScreen(
         BazaarPlanCard(
             fa = fa,
             name = tr(fa, "PLUS سالانه", "PLUS ANNUAL"),
-            duration = tr(fa, "یک سال · اشتراک شخصی", "1 year · Personal"),
+            duration = tr(fa, "یک سال", "1 year"),
             offer = annual,
             planReady = billingState.checkoutReady && "annual" in billingState.activeBasePlans,
             entitled = billingState.entitled,
@@ -3735,6 +3737,45 @@ private fun StoreScreen(
             enabled = billingState.connected && !billingState.loading
         ) {
             Text(tr(fa, "بازیابی خریدها", "Restore purchases"))
+        }
+    }
+}
+
+@Composable
+private fun FreePlanCard(fa: Boolean) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = SurfaceBase),
+        shape = RoundedCornerShape(21.dp)
+    ) {
+        Column(Modifier.padding(17.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(tr(fa, "طرح پایه", "BASIC PLAN"), color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(tr(fa, "رایگان و دائمی", "Free forever"), color = ColorSuccess, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+                StatusBadge(tr(fa, "فعال برای همه", "AVAILABLE"), ColorSuccess)
+            }
+            Text(
+                tr(
+                    fa,
+                    "اسکن سریع و عمیق فایل‌های قابل‌دسترسی، تحلیل روی دستگاه و مشاهده گزارش اسکن؛ بدون خرید، اشتراک یا تمدید.",
+                    "Quick and deep scans of accessible files, on-device analysis and scan reports — with no purchase, subscription or renewal."
+                ),
+                color = TextSecondary, fontSize = 11.sp, lineHeight = 17.sp
+            )
+            Text(
+                tr(
+                    fa,
+                    "اسکن عمیق به مجوزهای Android و فایل‌هایی که سیستم‌عامل در اختیار برنامه می‌گذارد وابسته است.",
+                    "Deep scanning depends on Android permissions and the files the operating system makes accessible."
+                ),
+                color = TextSecondary, fontSize = 10.sp, lineHeight = 15.sp
+            )
         }
     }
 }
@@ -3779,11 +3820,6 @@ private fun BazaarPlanCard(
             if (!offer?.title.isNullOrBlank()) {
                 Text(offer!!.title.take(100), color = TextSecondary, fontSize = 10.sp, lineHeight = 15.sp)
             }
-            Text(
-                tr(fa, "اشتراک شخصی برای یک کاربر؛ طرح خانوادگی و بستهٔ چنددستگاهی ارائه نمی‌شود. خرید فقط پس از تأیید بازار و اعتبارسنجی سرور فعال می‌شود.",
-                    "Personal subscription for one user. Family and multi-device packages are not offered. Access is enabled only after Bazaar purchase and server verification."),
-                color = TextSecondary, fontSize = 10.sp, lineHeight = 15.sp
-            )
             Button(
                 onClick = onClick,
                 enabled = available && !entitled && !loading,
