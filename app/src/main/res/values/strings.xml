@@ -1,2 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources><string name="app_name">Antivirus ALai</string></resources>
+<resources><string name="app_name">Antivirus ALai</string>    <string name="app_cache_accessibility_label">ANTIVIRUS AL AI selected-app cache cleaner</string>
+    <string name="app_cache_accessibility_description">Only during a cleanup started by the user, navigate Android Settings for the selected apps and tap the exact Clear cache control. Never tap Clear data or Uninstall.</string>
+</resources>
