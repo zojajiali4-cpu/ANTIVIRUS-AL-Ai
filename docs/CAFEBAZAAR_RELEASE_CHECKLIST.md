@@ -16,7 +16,7 @@
 
 ## ساخت بستهٔ امضاشده
 
-Workflow دستی `.github/workflows/cafebazaar-release.yml` با ورودی دقیق `BUILD_SIGNED_RELEASE` بستهٔ Release می‌سازد. این Workflow هیچ APK آزمایشی یا بدون امضایی را به‌عنوان نسخهٔ قابل انتشار معرفی نمی‌کند و چیزی را خودکار در بازار منتشر نمی‌کند.
+Workflow `.github/workflows/cafebazaar-release.yml` فقط پس از ادغام به شاخهٔ پایدار و وجود Secretهای امضا اجرا می‌شود. دو راه اجرا دارد: اجرای دستی با ورودی دقیق `BUILD_SIGNED_RELEASE`، یا push یک تگ مشخص به شکل `cafebazaar-v*` (برای مثال `cafebazaar-v0.3.0`). مسیر تگ اجازه می‌دهد از همان شاخهٔ پایدار بستهٔ Release ساخته شود و نیاز نیست فایل Workflow در شاخهٔ پیش‌فرض `main` ادغام شود. Workflow هیچ APK آزمایشی یا بدون امضایی را به‌عنوان نسخهٔ قابل انتشار معرفی نمی‌کند و چیزی را خودکار در بازار منتشر نمی‌کند.
 
 در GitHub → Settings → Secrets and variables → Actions این چهار Secret لازم است:
 
@@ -36,7 +36,7 @@ base64 alai-release.jks | tr -d '\n'
 
 خروجی فرمان دوم را فقط در Secret مربوط به GitHub قرار دهید. فایل keystore را به مخزن Git اضافه نکنید.
 
-پس از ادغام تغییرات آماده‌سازی در شاخهٔ پایدار، از Actions، Workflow با نام **CafeBazaar signed release** را دستی اجرا کنید. پس از موفقیت، Artifact با نام `antivirus-al-ai-v0.3.0-cafebazaar-signed-release` شامل APK، AAB، اثرانگشت گواهی و SHA-256 است. فقط فایل امضاشدهٔ مناسب را در پیشخان بازار بارگذاری کنید.
+پس از ادغام تغییرات آماده‌سازی در شاخهٔ پایدار، پس از تنظیم Secretها، یک تگ `cafebazaar-v0.3.0` روی همان commit انتشار ایجاد و push کنید تا Workflow اجرا شود. یا اگر Workflow در شاخهٔ پیش‌فرض در دسترس شده است، آن را با ورودی `BUILD_SIGNED_RELEASE` دستی اجرا کنید. پس از موفقیت، Artifact با نام `antivirus-al-ai-v0.3.0-cafebazaar-signed-release` شامل APK، AAB، اثرانگشت گواهی و SHA-256 است. فقط فایل امضاشدهٔ مناسب را در پیشخان بازار بارگذاری کنید.
 
 ## مجوزها و توضیح لازم به داور بازار
 
