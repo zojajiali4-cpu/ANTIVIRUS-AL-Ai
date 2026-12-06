@@ -86,6 +86,29 @@ object FormatStaticAnalyzer {
         var riskPoints = 0
         val header = ByteArray(8)
         val headerSize = runCatching { file.inputStream().use { it.read(header) } }.getOrDefault(-1)
+        if (headerSize >= 4 && header[0] == 'd'.code.toByte() && header[1] == 'e'.code.toByte() &&
+            header[2] == 'x'.code.toByte() && header[3] == 0x0a.toByte()
+        ) {
+            val dexBytes = try {
+                file.inputStream().use { input -> readBounded(input, MAX_DEX_BYTES, budget) }
+            } catch (_: LimitExceeded) {
+                evidence += ScanEvidence(
+                    "DEX_ANALYSIS_LIMIT", "Standalone DEX exceeded the analysis limit",
+                    "The DEX file was larger than the 64 MiB structural-analysis budget. It was not declared clean.",
+                    EvidenceSeverity.MEDIUM
+                )
+                return StaticAnalysisReport(
+                    "DEX", true, false, 0, budget.expanded, evidence, categories, 0
+                )
+            }
+            budget.dexFiles = 1
+            budget.dexBytes = dexBytes.size.toLong()
+            budget.complete = analyzeDex(dexBytes, evidence, categories)
+            riskPoints += scoreCategories(categories)
+            return StaticAnalysisReport(
+                "DEX", true, budget.complete, 0, dexBytes.size.toLong(), evidence, categories, riskPoints
+            )
+        }
         if (headerSize >= 4 && header[0] == 0x7f.toByte() && header[1] == 'E'.code.toByte() &&
             header[2] == 'L'.code.toByte() && header[3] == 'F'.code.toByte()
         ) {
@@ -305,7 +328,7 @@ object FormatStaticAnalyzer {
                 )
                 return
             }
-            analyzeDex(bytes, evidence, categories)
+            if (!analyzeDex(bytes, evidence, categories)) budget.complete = false
         } else if (bytes.startsWithElf()) {
             riskPointsForElf(bytes, evidence, categories)
         } else if (bytes.startsWithZip()) {
@@ -317,7 +340,7 @@ object FormatStaticAnalyzer {
         bytes: ByteArray,
         evidence: MutableList<ScanEvidence>,
         categories: MutableSet<String>
-    ) {
+    ): Boolean {
         if (bytes.size < 0x70 || !bytes.copyOfRange(0, 4).contentEquals(byteArrayOf(0x64, 0x65, 0x78, 0x0a))) {
             evidence += ScanEvidence(
                 "DEX_HEADER_INVALID", "DEX header is invalid",
@@ -325,13 +348,15 @@ object FormatStaticAnalyzer {
                 EvidenceSeverity.MEDIUM
             )
             categories += "FORMAT_ANOMALY"
-            return
+            return false
         }
         val buffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
         val declaredSize = buffer.getInt(32).toLong() and 0xffffffffL
         val headerSize = buffer.getInt(36)
         val endianTag = buffer.getInt(40)
-        if (declaredSize != bytes.size.toLong() || headerSize != 0x70 || endianTag != 0x12345678) {
+        val headerConsistent = declaredSize == bytes.size.toLong() &&
+            headerSize == 0x70 && endianTag == 0x12345678
+        if (!headerConsistent) {
             evidence += ScanEvidence(
                 "DEX_HEADER_INCONSISTENT", "DEX header fields are inconsistent",
                 "The DEX file size, header size, or endian tag does not match the bounded entry data.",
@@ -345,6 +370,22 @@ object FormatStaticAnalyzer {
                 categories += signal.category
             }
         }
+        return headerConsistent
+    }
+
+    /**
+     * Identifies formats that need a bounded random-access copy for structural
+     * parsing. ScanEngine calls this after receiving the first four bytes so
+     * extension-disguised DEX/APK/ELF inputs are not treated as ordinary files.
+     */
+    internal fun requiresRandomAccessAnalysis(header: ByteArray): Boolean {
+        if (header.size < 4) return false
+        val dex = header[0] == 'd'.code.toByte() && header[1] == 'e'.code.toByte() &&
+            header[2] == 'x'.code.toByte() && header[3] == 0x0a.toByte()
+        val zip = header[0] == 'P'.code.toByte() && header[1] == 'K'.code.toByte()
+        val elf = header[0] == 0x7f.toByte() && header[1] == 'E'.code.toByte() &&
+            header[2] == 'L'.code.toByte() && header[3] == 'F'.code.toByte()
+        return dex || zip || elf
     }
 
     private fun analyzeElfBytes(

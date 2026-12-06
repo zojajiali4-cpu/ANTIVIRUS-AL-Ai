@@ -33,6 +33,51 @@ class FormatStaticAnalyzerTest {
     }
 
     @Test
+    fun parsesStandaloneDexEvenWhenItsFilenameIsDisguised() {
+        val dex = validDex()
+        val file = temporary.newFile("renamed-photo.jpg")
+        file.writeBytes(dex)
+
+        val report = FormatStaticAnalyzer.analyze(file)
+
+        assertTrue(report.supported)
+        assertTrue(report.complete)
+        assertTrue(report.format == "DEX")
+        assertTrue(report.signalCategories.contains("PROCESS_EXECUTION"))
+        assertTrue(report.evidence.any { it.code == "DEX_PROCESS_BUILDER_API" })
+    }
+
+    @Test
+    fun inconsistentStandaloneDexHeaderIsNotReportedAsCompletelyAnalyzed() {
+        val dex = validDex().also {
+            ByteBuffer.wrap(it).order(ByteOrder.LITTLE_ENDIAN).putInt(32, 1)
+        }
+        val file = temporary.newFile("broken.dex")
+        file.writeBytes(dex)
+
+        val report = FormatStaticAnalyzer.analyze(file)
+
+        assertTrue(report.supported)
+        assertFalse(report.complete)
+        assertTrue(report.signalCategories.contains("FORMAT_ANOMALY"))
+        assertTrue(report.evidence.any { it.code == "DEX_HEADER_INCONSISTENT" })
+    }
+
+    @Test
+    fun randomAccessDetectionIncludesDexZipAndElfHeaders() {
+        assertTrue(FormatStaticAnalyzer.requiresRandomAccessAnalysis(byteArrayOf(
+            'd'.code.toByte(), 'e'.code.toByte(), 'x'.code.toByte(), 0x0a.toByte()
+        )))
+        assertTrue(FormatStaticAnalyzer.requiresRandomAccessAnalysis(byteArrayOf(
+            'P'.code.toByte(), 'K'.code.toByte(), 0x03, 0x04
+        )))
+        assertTrue(FormatStaticAnalyzer.requiresRandomAccessAnalysis(byteArrayOf(
+            0x7f, 'E'.code.toByte(), 'L'.code.toByte(), 'F'.code.toByte()
+        )))
+        assertFalse(FormatStaticAnalyzer.requiresRandomAccessAnalysis("note".toByteArray()))
+    }
+
+    @Test
     fun flagsUnsafeArchivePathWithoutExtractingIt() {
         val archive = zip("paths.zip", "../outside.txt" to "not-extracted".toByteArray())
         val report = FormatStaticAnalyzer.analyze(archive)
@@ -67,6 +112,18 @@ class FormatStaticAnalyzerTest {
         val report = FormatStaticAnalyzer.analyze(file)
         assertFalse(report.supported)
         assertTrue(report.complete)
+    }
+
+    private fun validDex(): ByteArray {
+        val dex = ByteArray(256)
+        byteArrayOf(0x64, 0x65, 0x78, 0x0a, 0x30, 0x33, 0x35, 0x00).copyInto(dex)
+        ByteBuffer.wrap(dex).order(ByteOrder.LITTLE_ENDIAN).apply {
+            putInt(32, dex.size)
+            putInt(36, 0x70)
+            putInt(40, 0x12345678)
+        }
+        "java/lang/ProcessBuilder".toByteArray(Charsets.US_ASCII).copyInto(dex, 0x70)
+        return dex
     }
 
     private fun zip(name: String, vararg entries: Pair<String, ByteArray>): File {
