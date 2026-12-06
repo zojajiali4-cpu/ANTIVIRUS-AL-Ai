@@ -241,8 +241,11 @@ internal object AppCacheCleanupCoordinator {
     internal fun beforeBytes(context: Context, packageName: String): Long? {
         val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(KEY_BEFORE, "{}")
-        return runCatching { JSONObject(raw).optLong(packageName).takeIf { it >= 0L } }
-            .getOrNull()
+        return runCatching {
+            val values = JSONObject(raw)
+            if (!values.has(packageName) || values.isNull(packageName)) null
+            else values.optLong(packageName).takeIf { it >= 0L }
+        }.getOrNull()
     }
 
     internal fun currentPackage(context: Context): String? =
@@ -485,13 +488,6 @@ class AppCacheCleanupAccessibilityService : AccessibilityService() {
                     ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 )
             }.onFailure {
-                AppCacheCleanupCoordinator.appendResult(
-                    this,
-                    nextPackage,
-                    "APP_INFO_OPEN_FAILED",
-                    AppCacheCleanupCoordinator.beforeBytes(this, nextPackage),
-                    null
-                )
                 finishCurrent("APP_INFO_OPEN_FAILED")
             }
         }, 650L)
