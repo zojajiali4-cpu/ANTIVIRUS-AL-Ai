@@ -142,6 +142,15 @@ private enum class MainTab(val key: String) {
     VAULT("vault")
 }
 
+private fun findComponentActivity(context: android.content.Context): androidx.activity.ComponentActivity? {
+    var current: android.content.Context? = context
+    while (current != null) {
+        if (current is androidx.activity.ComponentActivity) return current
+        current = (current as? android.content.ContextWrapper)?.baseContext
+    }
+    return null
+}
+
 private enum class AppInventoryConsentAction {
     DEVICE_SCAN,
     PROTECTION,
@@ -151,11 +160,24 @@ private enum class AppInventoryConsentAction {
 @Composable
 fun AntivirusApp(inPictureInPicture: Boolean = false) {
     val context = LocalContext.current
+    var billingUiState by remember { mutableStateOf(BazaarBillingUiState()) }
+    val billingActivity = findComponentActivity(context)
+    val billingManager = remember(billingActivity) {
+        billingActivity?.let { activity ->
+            BazaarBillingManager(context, activity.activityResultRegistry) { state -> billingUiState = state }
+        }
+    }
+    DisposableEffect(billingManager) {
+        onDispose { billingManager?.close() }
+    }
     val scope = rememberCoroutineScope()
     val workManager = remember(context) { WorkManager.getInstance(context.applicationContext) }
     val restoredScan = remember(context) { ScanReportStore.load(context.applicationContext) }
     var language by rememberSaveable { mutableStateOf("fa") }
     var activeTab by rememberSaveable { mutableStateOf(MainTab.HOME.key) }
+    LaunchedEffect(activeTab) {
+        if (activeTab == MainTab.STORE.key) billingManager?.connect()
+    }
     var scanning by remember { mutableStateOf(false) }
     var quarantining by remember { mutableStateOf(false) }
     var showQuarantineConfirmation by remember { mutableStateOf(false) }
@@ -172,7 +194,6 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
     var deviceScanDeep by remember { mutableStateOf(restoredScan?.deep ?: false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
-    var selectedPlan by remember { mutableStateOf<String?>(null) }
     var featureInfo by remember { mutableStateOf<String?>(null) }
     var showPrivacy by remember { mutableStateOf(false) }
     var showStoragePermissionRationale by remember { mutableStateOf(false) }
@@ -666,7 +687,9 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
 
                             MainTab.STORE.key -> StoreScreen(
                                 fa = fa,
-                                onSelectPlan = { selectedPlan = it }
+                                billingState = billingUiState,
+                                onPurchase = { productId -> billingManager?.launchPlan(productId) },
+                                onRestore = { billingManager?.restorePurchases() }
                             )
 
                             else -> SettingsScreen(
@@ -710,37 +733,6 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
                 }
             }
         }
-    }
-
-    selectedPlan?.let { plan ->
-        AlertDialog(
-            onDismissRequest = { selectedPlan = null },
-            containerColor = SurfaceRaised,
-            title = { Text(tr(fa, "فروشگاه Antivirus ALai", "Antivirus ALai Store"), color = TextPrimary) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                    Text(
-                        tr(fa, "طرح انتخاب‌شده: $plan", "Selected plan: $plan"),
-                        color = BrandTeal,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        tr(
-                            fa,
-                            "دوره آزمایشی در نظر گرفته‌شده ۱۲ روز است و اشتراک‌ها فقط برای یک کاربر و یک دستگاه هستند. برای شروع یا ادامه، مدت ماهانه، سه‌ماهه یا سالانه را انتخاب می‌کنی. فعال‌سازی واقعی تا زمان ثبت محصولات و پیشنهاد ۱۲روزه در پنل کافه‌بازار و اتصال اعتبارسنجی سرور انجام نمی‌شود.",
-                            "The intended trial is 12 days, and subscriptions are limited to one user and one device. Choose monthly, 3-month or annual access. Live activation remains disabled until the products and 12-day offer are configured in Cafe Bazaar and server-side verification is connected."
-                        ),
-                        color = TextSecondary
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = { selectedPlan = null },
-                    colors = ButtonDefaults.buttonColors(containerColor = BrandTeal)
-                ) { Text(tr(fa, "متوجه شدم", "Got it"), color = AppBackground) }
-            }
-        )
     }
 
     featureInfo?.let { feature ->
@@ -3623,143 +3615,190 @@ private fun QuarantineVaultScreen(
 @Composable
 private fun StoreScreen(
     fa: Boolean,
-    onSelectPlan: (String) -> Unit
+    billingState: BazaarBillingUiState,
+    onPurchase: (String) -> Unit,
+    onRestore: () -> Unit
 ) {
-    val singleDevice = tr(fa, "مجوز شخصی برای یک دستگاه", "Personal licence for one device")
-    val fullProtection = tr(
-        fa,
-        "دسترسی به قابلیت‌های حرفه‌ای اسکن، پاکسازی و اطلاعات تهدید",
-        "Access to professional scanning, cleanup and threat-intelligence features"
-    )
+    val monthly = billingState.offers.firstOrNull { it.productId == BuildConfig.ALAI_MONTHLY_PRODUCT_ID }
+    val quarterly = billingState.offers.firstOrNull { it.productId == BuildConfig.ALAI_QUARTERLY_PRODUCT_ID }
+    val annual = billingState.offers.firstOrNull { it.productId == BuildConfig.ALAI_ANNUAL_PRODUCT_ID }
+    val expiryText = billingState.expiresAtEpochMillis?.let {
+        java.text.DateFormat.getDateInstance().format(java.util.Date(it))
+    }
+    val exactTrialAvailable = billingState.trialEligible && billingState.trialPeriodDays == 12
+
     Column(verticalArrangement = Arrangement.spacedBy(15.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            EyebrowLabel(tr(fa, "اشتراک شخصی Antivirus AL AI", "ANTIVIRUS AL AI PERSONAL MEMBERSHIP"))
+            EyebrowLabel(tr(fa, "اشتراک شخصی و دوره آزمایشی", "PERSONAL MEMBERSHIP & FREE TRIAL"))
             Text(tr(fa, "فروشگاه", "Store"), color = TextPrimary, fontSize = 25.sp, fontWeight = FontWeight.Bold)
             Text(
-                tr(fa, "۱۲ روز استفاده رایگان؛ سپس انتخاب یکی از سه مدت اشتراک", "12 days free, then choose one of three subscription durations"),
-                color = TextSecondary,
-                fontSize = 12.sp
+                tr(fa, "۱۲ روز رایگان؛ سپس انتخاب ماهانه، سه‌ماهه یا سالانه", "12 days free, then choose monthly, 3-month or annual"),
+                color = TextSecondary, fontSize = 12.sp
             )
         }
 
         InfoBanner(
-            title = tr(fa, "دوره آزمایشی ۱۲ روزه", "12-day free trial"),
+            title = when {
+                billingState.entitled && billingState.isTrial -> tr(fa, "دوره آزمایشی ۱۲ روزه فعال است", "12-day trial is active")
+                billingState.entitled -> tr(fa, "اشتراک تأییدشده فعال است", "Verified subscription is active")
+                exactTrialAvailable -> tr(fa, "۱۲ روز استفاده رایگان برای این حساب در دسترس است", "12 free days are available for this account")
+                billingState.trialEligible && billingState.trialPeriodDays > 0 ->
+                    tr(fa, "مدت آزمایشی بازار با ۱۲ روز مطابقت ندارد", "Bazaar trial duration does not match 12 days")
+                billingState.checkoutReady -> tr(fa, "سه طرح اشتراک آماده‌اند", "Three subscription plans are available")
+                else -> tr(fa, "فعال‌سازی خرید در حال تکمیل است", "Checkout setup is being completed")
+            },
+            body = when {
+                billingState.entitled -> tr(
+                    fa,
+                    "اشتراک شما تا " + (expiryText ?: "تاریخ تأییدشده توسط بازار") + " معتبر است. وضعیت خرید از سرور کافه‌بازار استعلام شده است.",
+                    "Your subscription is verified until " + (expiryText ?: "the date confirmed by Bazaar") + "."
+                )
+                exactTrialAvailable -> tr(
+                    fa,
+                    "با انتخاب یکی از سه طرح، ۱۲ روز رایگان طبق پیشنهاد رسمی بازار اعمال می‌شود. مبلغ و تاریخ اولین پرداخت همان طرح پیش از تأیید نهایی در صفحه امن بازار نمایش داده می‌شود.",
+                    "Choose one of the three plans to use the official 12-day Bazaar trial. The plan price and first charge date are shown before final confirmation."
+                )
+                billingState.trialEligible && billingState.trialPeriodDays > 0 -> tr(
+                    fa,
+                    "بازار " + billingState.trialPeriodDays + " روز را گزارش کرده است؛ چون این مقدار دقیقاً ۱۲ روز نیست، برنامه آن را به‌عنوان پیشنهاد ۱۲روزه نمایش نمی‌دهد. تا اصلاح تنظیمات، خرید آزمایشی غیرفعال می‌ماند.",
+                    "Bazaar reports " + billingState.trialPeriodDays + " days. This is not the requested 12-day offer, so the app will not advertise or activate it as a 12-day trial."
+                )
+                billingState.checkoutReady -> tr(
+                    fa,
+                    "قیمت نهایی و شرایط تمدید از کافه‌بازار دریافت می‌شود. هر اشتراک برای یک حساب و یک دستگاه است.",
+                    "Final localized pricing and renewal terms come from Cafe Bazaar. Each subscription is for one account and one device."
+                )
+                else -> tr(
+                    fa,
+                    "اتصال خرید و اعتبارسنجی بازار در سرور هنوز کامل پیکربندی نشده است. هیچ مبلغ یا دسترسی پولی فعال نمی‌شود؛ قابلیت‌های فعلی برنامه بدون پرداخت در دسترس می‌مانند.",
+                    "Cafe Bazaar billing and server verification are not fully configured yet. No payment or paid entitlement will be activated; current app features remain available without payment."
+                )
+            },
+            warning = !billingState.entitled && !exactTrialAvailable
+        )
+
+        BazaarPlanCard(
+            fa = fa,
+            name = tr(fa, "PLUS ماهانه", "PLUS MONTHLY"),
+            duration = tr(fa, "یک ماه · یک دستگاه", "1 month · 1 device"),
+            offer = monthly,
+            planReady = "monthly" in billingState.activeBasePlans,
+            entitled = billingState.entitled,
+            loading = billingState.loading,
+            trialAvailable = exactTrialAvailable,
+            onClick = { onPurchase(BuildConfig.ALAI_MONTHLY_PRODUCT_ID) }
+        )
+        BazaarPlanCard(
+            fa = fa,
+            name = tr(fa, "PLUS سه‌ماهه", "PLUS 3 MONTHS"),
+            duration = tr(fa, "سه ماه · یک دستگاه", "3 months · 1 device"),
+            offer = quarterly,
+            planReady = "quarterly" in billingState.activeBasePlans,
+            entitled = billingState.entitled,
+            loading = billingState.loading,
+            trialAvailable = exactTrialAvailable,
+            onClick = { onPurchase(BuildConfig.ALAI_QUARTERLY_PRODUCT_ID) }
+        )
+        BazaarPlanCard(
+            fa = fa,
+            name = tr(fa, "PLUS سالانه", "PLUS ANNUAL"),
+            duration = tr(fa, "یک سال · یک دستگاه", "1 year · 1 device"),
+            offer = annual,
+            planReady = "annual" in billingState.activeBasePlans,
+            entitled = billingState.entitled,
+            loading = billingState.loading,
+            trialAvailable = exactTrialAvailable,
+            onClick = { onPurchase(BuildConfig.ALAI_ANNUAL_PRODUCT_ID) }
+        )
+
+        InfoBanner(
+            title = tr(fa, "تمدید و لغو شفاف", "Clear renewal and cancellation"),
             body = tr(
                 fa,
-                "دسترسی آزمایشی برای یک کاربر و یک دستگاه است. پس از آن فقط طرح ماهانه، سه‌ماهه یا سالانه ارائه می‌شود. قیمت و زمان اولین پرداخت پیش از تأیید نهایی در صفحه امن کافه‌بازار نمایش داده خواهد شد.",
-                "The trial is for one user and one device. After it, only monthly, 3-month and annual plans are offered. The price and first charge date will be shown in Cafe Bazaar's secure confirmation screen."
+                "اگر پیشنهاد رایگان ۱۲ روزه برای حساب شما فعال باشد، پس از انتخاب طرح، بازار زمان پایان دوره، مبلغ و زمان اولین پرداخت را پیش از تأیید نشان می‌دهد. مدیریت یا لغو اشتراک از حساب کافه‌بازار انجام می‌شود.",
+                "When the 12-day offer is available, Bazaar shows the trial end date, price and first charge date before confirmation. Manage or cancel the subscription from your Cafe Bazaar account."
             ),
             warning = false
         )
 
-        InfoBanner(
-            title = tr(fa, "فعال‌سازی پرداخت در حال تکمیل است", "Checkout setup is being completed"),
-            body = tr(
-                fa,
-                "کاتالوگ طرح‌ها در برنامه آماده است؛ اما محصولات سه‌گانه، پیشنهاد آزمایشی ۱۲ روزه و تأیید خرید سمت سرور هنوز در پنل بازار و سرور به‌طور کامل فعال نشده‌اند. تا تکمیل آن هیچ پرداختی از برنامه انجام نمی‌شود.",
-                "The in-app plan catalogue is ready, but the three subscription products, 12-day trial offer and server-side purchase verification are not fully enabled in Bazaar and the backend yet. No payment will be taken by this app until setup is complete."
-            ),
-            warning = true
-        )
+        billingState.message?.let {
+            InfoBanner(
+                title = tr(fa, "وضعیت فروشگاه", "Store status"),
+                body = it,
+                warning = !billingState.entitled
+            )
+        }
 
-        PlanCard(
-            fa = fa,
-            name = "12-DAY FREE TRIAL",
-            subtitle = tr(fa, "دوره آزمایشی رایگان", "Free trial period"),
-            price = tr(fa, "۱۲ روز · رایگان", "12 days · Free"),
-            badge = tr(fa, "شروع عضویت", "TRIAL"),
-            highlighted = true,
-            features = listOf(
-                fullProtection,
-                singleDevice,
-                tr(fa, "پس از پایان دوره، انتخاب یکی از سه طرح پولی", "Choose one of the three paid plans after the trial")
-            ),
-            onSelect = { onSelectPlan("12-DAY FREE TRIAL") }
-        )
-        PlanCard(
-            fa = fa,
-            name = "PLUS MONTHLY",
-            subtitle = tr(fa, "اشتراک ماهانه", "Monthly subscription"),
-            price = tr(fa, "قیمت نهایی در کافه‌بازار", "Final price in Cafe Bazaar"),
-            badge = tr(fa, "یک‌ماهه", "1 MONTH"),
-            highlighted = false,
-            features = listOf(fullProtection, singleDevice),
-            onSelect = { onSelectPlan("PLUS MONTHLY") }
-        )
-        PlanCard(
-            fa = fa,
-            name = "PLUS 3 MONTHS",
-            subtitle = tr(fa, "اشتراک سه‌ماهه", "Three-month subscription"),
-            price = tr(fa, "قیمت نهایی در کافه‌بازار", "Final price in Cafe Bazaar"),
-            badge = tr(fa, "سه‌ماهه", "3 MONTHS"),
-            highlighted = false,
-            features = listOf(fullProtection, singleDevice),
-            onSelect = { onSelectPlan("PLUS QUARTERLY") }
-        )
-        PlanCard(
-            fa = fa,
-            name = "PLUS ANNUAL",
-            subtitle = tr(fa, "اشتراک سالانه", "Annual subscription"),
-            price = tr(fa, "قیمت نهایی در کافه‌بازار", "Final price in Cafe Bazaar"),
-            badge = tr(fa, "سالانه", "1 YEAR"),
-            highlighted = false,
-            features = listOf(fullProtection, singleDevice),
-            onSelect = { onSelectPlan("PLUS ANNUAL") }
-        )
+        OutlinedButton(
+            onClick = onRestore,
+            modifier = Modifier.fillMaxWidth(),
+            enabled = billingState.connected && !billingState.loading
+        ) {
+            Text(tr(fa, "بازیابی خریدها", "Restore purchases"))
+        }
     }
 }
 
 @Composable
-private fun PlanCard(
+private fun BazaarPlanCard(
     fa: Boolean,
     name: String,
-    subtitle: String,
-    price: String,
-    badge: String,
-    highlighted: Boolean,
-    features: List<String>,
-    onSelect: () -> Unit
+    duration: String,
+    offer: BazaarPlanOffer?,
+    planReady: Boolean,
+    entitled: Boolean,
+    loading: Boolean,
+    trialAvailable: Boolean,
+    onClick: () -> Unit
 ) {
+    val available = offer != null && planReady
     Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(
-                if (highlighted) Modifier.border(1.dp, BrandTeal.copy(alpha = 0.58f), RoundedCornerShape(21.dp))
-                else Modifier
-            ),
-        colors = CardDefaults.cardColors(
-            containerColor = if (highlighted) Color(0xFF122D39) else SurfaceBase
-        ),
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = SurfaceBase),
         shape = RoundedCornerShape(21.dp)
     ) {
-        Column(Modifier.padding(17.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.padding(17.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(name, color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
-                    Text(subtitle, color = TextSecondary, fontSize = 11.sp)
+                    Text(duration, color = TextSecondary, fontSize = 11.sp)
                 }
-                StatusBadge(badge, if (highlighted) BrandTeal else TextTertiary)
+                StatusBadge(
+                    if (trialAvailable) tr(fa, "۱۲ روز رایگان", "12 DAYS FREE") else "CAFE BAZAAR",
+                    if (trialAvailable) ColorSuccess else BrandBlue
+                )
             }
-            Text(price, color = if (highlighted) BrandTeal else TextPrimary, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-            features.forEach { feature ->
-                Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.Top) {
-                    IconArt("status_check", tint = if (highlighted) BrandTeal else BrandBlue, size = 15.dp)
-                    Text(feature, color = TextSecondary, fontSize = 11.sp, lineHeight = 16.sp)
-                }
+            Text(
+                offer?.formattedPrice ?: tr(fa, "قیمت پس از اتصال بازار", "Price unavailable until Bazaar is connected"),
+                color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold
+            )
+            if (!offer?.title.isNullOrBlank()) {
+                Text(offer!!.title.take(100), color = TextSecondary, fontSize = 10.sp, lineHeight = 15.sp)
             }
-            OutlinedButton(
-                onClick = onSelect,
+            Text(
+                tr(fa, "اشتراک شخصی؛ یک حساب و یک دستگاه. خرید فقط پس از تأیید بازار و اعتبارسنجی سرور فعال می‌شود.",
+                    "Personal subscription: one account and one device. Access is enabled only after Bazaar purchase and server verification."),
+                color = TextSecondary, fontSize = 10.sp, lineHeight = 15.sp
+            )
+            Button(
+                onClick = onClick,
+                enabled = available && !entitled && !loading,
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(13.dp),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = if (highlighted) BrandTeal else TextSecondary)
+                colors = ButtonDefaults.buttonColors(containerColor = BrandBlue),
+                shape = RoundedCornerShape(13.dp)
             ) {
                 Text(
-                    if (name == "12-DAY FREE TRIAL") tr(fa, "مشاهده شرایط دوره آزمایشی", "View trial terms")
-                    else tr(fa, "انتخاب طرح", "Choose plan")
+                    when {
+                        entitled -> tr(fa, "اشتراک فعال است", "Membership active")
+                        loading -> tr(fa, "در حال بررسی…", "Verifying…")
+                        trialAvailable -> tr(fa, "شروع دوره رایگان ۱۲ روزه", "Start 12-day free trial")
+                        available -> tr(fa, "ادامه با کافه‌بازار", "Continue with Cafe Bazaar")
+                        else -> tr(fa, "پس از فعال‌سازی بازار در دسترس است", "Available after Bazaar setup")
+                    }
                 )
             }
         }
