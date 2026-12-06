@@ -3680,7 +3680,7 @@ private fun StoreScreen(
         BazaarPlanCard(
             fa = fa,
             name = tr(fa, "PLUS ماهانه", "PLUS MONTHLY"),
-            duration = tr(fa, "یک ماه · یک دستگاه", "1 month · 1 device"),
+            duration = tr(fa, "یک ماه · اشتراک شخصی", "1 month · Personal"),
             offer = monthly,
             planReady = billingState.checkoutReady && "monthly" in billingState.activeBasePlans,
             entitled = billingState.entitled,
@@ -3691,7 +3691,7 @@ private fun StoreScreen(
         BazaarPlanCard(
             fa = fa,
             name = tr(fa, "PLUS سه‌ماهه", "PLUS 3 MONTHS"),
-            duration = tr(fa, "سه ماه · یک دستگاه", "3 months · 1 device"),
+            duration = tr(fa, "سه ماه · اشتراک شخصی", "3 months · Personal"),
             offer = quarterly,
             planReady = billingState.checkoutReady && "quarterly" in billingState.activeBasePlans,
             entitled = billingState.entitled,
@@ -3702,7 +3702,7 @@ private fun StoreScreen(
         BazaarPlanCard(
             fa = fa,
             name = tr(fa, "PLUS سالانه", "PLUS ANNUAL"),
-            duration = tr(fa, "یک سال · یک دستگاه", "1 year · 1 device"),
+            duration = tr(fa, "یک سال · اشتراک شخصی", "1 year · Personal"),
             offer = annual,
             planReady = billingState.checkoutReady && "annual" in billingState.activeBasePlans,
             entitled = billingState.entitled,
@@ -3780,8 +3780,8 @@ private fun BazaarPlanCard(
                 Text(offer!!.title.take(100), color = TextSecondary, fontSize = 10.sp, lineHeight = 15.sp)
             }
             Text(
-                tr(fa, "اشتراک شخصی؛ یک حساب و یک دستگاه. خرید فقط پس از تأیید بازار و اعتبارسنجی سرور فعال می‌شود.",
-                    "Personal subscription: one account and one device. Access is enabled only after Bazaar purchase and server verification."),
+                tr(fa, "اشتراک شخصی برای یک کاربر؛ طرح خانوادگی و بستهٔ چنددستگاهی ارائه نمی‌شود. خرید فقط پس از تأیید بازار و اعتبارسنجی سرور فعال می‌شود.",
+                    "Personal subscription for one user. Family and multi-device packages are not offered. Access is enabled only after Bazaar purchase and server verification."),
                 color = TextSecondary, fontSize = 10.sp, lineHeight = 15.sp
             )
             Button(
