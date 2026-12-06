@@ -45,7 +45,7 @@ The Android app uses the official Poolakey SDK and exactly three personal Cafe B
 - `alai_plus_quarterly`: three months
 - `alai_plus_annual`: one year
 
-Each purchase is for one account and one device. Family, household, multi-device and lifetime products are not part of this offer. Prices and currency are obtained from the Cafe Bazaar app at checkout; the app never hardcodes amounts.
+These are personal subscription products only. Family, household, multi-device packages and lifetime products are not offered. Cafe Bazaar associates purchases with the customer's Bazaar account; this configuration does not claim to enforce a hardware-level single-device lock. Prices and currency are obtained from the Cafe Bazaar app at checkout; the app never hardcodes amounts.
 
 Configure a 12-day free-trial introductory offer for each of the three subscription products in the Cafe Bazaar merchant console, using the same eligibility rules and regions. The app checks trial availability through Poolakey and only labels it as a 12-day trial when Bazaar reports exactly 12 days for the current account. Bazaar's checkout screen remains authoritative for eligibility, trial end date, localized price, first charge date and renewal terms. If Bazaar returns a different duration or no offer, the app must not claim that a 12-day trial is available.
 
