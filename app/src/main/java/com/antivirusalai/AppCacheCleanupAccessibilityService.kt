@@ -36,7 +36,7 @@ import org.json.JSONObject
 internal object CacheCleanupAccessibilityPolicy {
     private val storageLabels = setOf(
         "storage", "storage & cache", "app storage", "storage usage",
-        "speicher", "speicher und cache", "speicherplatz",
+        "storage and cache", "speicher", "speicher und cache", "speicher & cache", "speicherplatz",
         "stockage", "stockage et cache", "almacenamiento",
         "almacenamiento y caché", "archiviazione", "memoria",
         "depolama", "hafıza", "lagring",
@@ -58,7 +58,12 @@ internal object CacheCleanupAccessibilityPolicy {
         "حذف حافظه پنهان",
         "پاک کردن حافظه پنهان",
         "پاک‌کردن حافظه پنهان",
-        "مسح ذاكرة التخزين المؤقت"
+        "مسح ذاكرة التخزين المؤقت",
+        "مسح التخزين المؤقت",
+        "limpar cache",
+        "limpar a cache",
+        "清除缓存",
+        "キャッシュを削除"
     )
 
     fun isAllowedSettingsPackage(packageName: String?): Boolean =
@@ -108,6 +113,7 @@ internal object AppCacheCleanupCoordinator {
     private const val KEY_CURRENT = "current_package"
     private const val KEY_STAGE = "stage"
     private const val KEY_ACTIVE = "active"
+    private const val KEY_APP_INFO_READY_AT = "app_info_ready_at_elapsed"
 
     fun isServiceEnabled(context: Context): Boolean {
         val enabled = Settings.Secure.getString(
@@ -146,6 +152,7 @@ internal object AppCacheCleanupCoordinator {
 
         return runCatching {
             context.startActivity(appInfoIntent(context, selected.first().packageName))
+            markAppInfoLaunch(context)
             true
         }.getOrElse {
             prefs.edit()
@@ -288,6 +295,19 @@ internal object AppCacheCleanupCoordinator {
             .putString(KEY_STAGE, finalStage)
             .commit()
     }
+
+    internal fun markAppInfoLaunch(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putLong(KEY_APP_INFO_READY_AT, SystemClock.elapsedRealtime() + APP_INFO_SETTLE_DELAY_MS)
+            .commit()
+    }
+
+    internal fun isAppInfoReady(context: Context): Boolean =
+        SystemClock.elapsedRealtime() >= context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getLong(KEY_APP_INFO_READY_AT, Long.MAX_VALUE)
+
+    private const val APP_INFO_SETTLE_DELAY_MS = 1_000L
 }
 
 /**
@@ -313,9 +333,14 @@ class AppCacheCleanupAccessibilityService : AccessibilityService() {
         val root = rootInActiveWindow ?: return
         if (!CacheCleanupAccessibilityPolicy.isAllowedSettingsPackage(root.packageName?.toString())) return
 
-        val prefs = getSharedPreferences(AppCacheCleanupCoordinator.PREFS, Context.MODE_PRIVATE)
         val packageName = AppCacheCleanupCoordinator.currentPackage(this) ?: return
-        when (AppCacheCleanupCoordinator.stage(this)) {
+        val stage = AppCacheCleanupCoordinator.stage(this)
+        if (!AppCacheCleanupCoordinator.isAppInfoReady(this)) return
+        if (!isExpectedAppInfoScreen(root, packageName)) {
+            armTimeoutIfNeeded("$packageName:WAIT_EXPECTED_APP:$stage")
+            return
+        }
+        when (stage) {
             STAGE_FIND_STORAGE -> {
                 val key = "$packageName:$STAGE_FIND_STORAGE"
                 armTimeoutIfNeeded(key)
@@ -357,6 +382,31 @@ class AppCacheCleanupAccessibilityService : AccessibilityService() {
         clearTimeout()
         serviceScope.cancel()
         super.onDestroy()
+    }
+
+    private fun isExpectedAppInfoScreen(root: AccessibilityNodeInfo, packageName: String): Boolean {
+        val expectedLabel = runCatching {
+            @Suppress("DEPRECATION")
+            packageManager.getApplicationInfo(packageName, 0)
+                .loadLabel(packageManager)
+                .toString()
+                .trim()
+        }.getOrNull()?.takeIf { it.isNotBlank() } ?: return false
+
+        fun visit(node: AccessibilityNodeInfo, depth: Int): Boolean {
+            val textValues = listOfNotNull(
+                node.text?.toString(),
+                node.contentDescription?.toString()
+            )
+            if (textValues.any { it.trim().equals(expectedLabel, ignoreCase = true) }) return true
+            if (depth >= 18) return false
+            for (index in 0 until node.childCount) {
+                val child = node.getChild(index) ?: continue
+                if (visit(child, depth + 1)) return true
+            }
+            return false
+        }
+        return visit(root, 0)
     }
 
     private fun findClickableExact(
@@ -487,6 +537,7 @@ class AppCacheCleanupAccessibilityService : AccessibilityService() {
                         Uri.parse("package:$nextPackage")
                     ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 )
+                AppCacheCleanupCoordinator.markAppInfoLaunch(this)
             }.onFailure {
                 finishCurrent("APP_INFO_OPEN_FAILED")
             }
