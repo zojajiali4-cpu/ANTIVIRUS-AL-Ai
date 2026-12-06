@@ -36,6 +36,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,6 +61,7 @@ import com.antivirusalai.engine.DeviceScanEngine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -168,10 +170,21 @@ fun CleanerScreen(fa: Boolean, onBack: () -> Unit) {
     var appCacheSearch by remember { mutableStateOf("") }
     var appCacheLoading by remember { mutableStateOf(false) }
     var appCacheMessage by remember { mutableStateOf<String?>(null) }
-    var appCacheQueue by remember { mutableStateOf<List<String>>(emptyList()) }
-    var appCacheQueuePosition by remember { mutableStateOf(0) }
-    var activeCachePackage by remember { mutableStateOf<String?>(null) }
-    var cacheBytesBeforeSettings by remember { mutableStateOf<Long?>(null) }
+    var showCacheAutomationDisclosure by remember { mutableStateOf(false) }
+    var cacheAutomationAccepted by remember {
+        mutableStateOf(
+            context.getSharedPreferences(
+                AppCacheCleanupCoordinator.PREFS,
+                Context.MODE_PRIVATE
+            ).getBoolean(AppCacheCleanupCoordinator.DISCLOSURE_ACCEPTED, false)
+        )
+    }
+    var cacheAutomationEnabled by remember {
+        mutableStateOf(AppCacheCleanupCoordinator.isServiceEnabled(context))
+    }
+    var cacheAutomationStatus by remember {
+        mutableStateOf(AppCacheCleanupCoordinator.status(context))
+    }
 
     val globalCacheClearLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -253,63 +266,67 @@ fun CleanerScreen(fa: Boolean, onBack: () -> Unit) {
         }
     }
 
-    val perAppSettingsLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) {
-        val packageName = activeCachePackage
-        activeCachePackage = null
-        if (packageName != null) {
-            scope.launch {
-                val before = cacheBytesBeforeSettings
-                refreshPerAppCacheInventory()
-                val after = appCacheEntries.firstOrNull { it.packageName == packageName }?.cacheBytes
-                appCacheQueuePosition = (appCacheQueuePosition + 1).coerceAtMost(appCacheQueue.size)
-                appCacheMessage = when {
-                    before != null && after != null && after < before -> cleanerTr(
-                        fa,
-                        "آمار Android کاهش تقریبی " + formatCleanerBytes(before - after) + " در کش این برنامه را نشان می‌دهد؛ این فقط اندازه‌گیری است.",
-                        "Android's statistics show an estimated " + formatCleanerBytes(before - after) + " cache decrease; this is only a measurement."
-                    )
-                    before != null && after != null -> cleanerTr(
-                        fa,
-                        "کاهش حجم کش این برنامه در آمار Android تأیید نشد؛ ممکن است کش پاک نشده یا دوباره ساخته شده باشد.",
-                        "Android did not confirm a cache-size reduction; the cache may not have been cleared or may have been recreated."
-                    )
-                    else -> cleanerTr(fa, "حجم جدید کش قابل اندازه‌گیری نبود.", "The updated cache size could not be measured.")
-                }
-            }
-        }
-    }
-
-    fun openPerAppCacheSettings(packageName: String) {
-        cacheBytesBeforeSettings = appCacheEntries.firstOrNull { it.packageName == packageName }?.cacheBytes
-        activeCachePackage = packageName
-        val intent = Intent(
-            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-            Uri.parse("package:" + packageName)
-        )
-        runCatching { perAppSettingsLauncher.launch(intent) }.onFailure {
-            activeCachePackage = null
-            appCacheMessage = it.message ?: cleanerTr(fa, "صفحه اطلاعات این برنامه باز نشد.", "Could not open this app's information page.")
+    fun openAccessibilitySettings() {
+        runCatching {
+            context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        }.onFailure {
+            appCacheMessage = cleanerTr(
+                fa,
+                "تنظیمات دسترس‌پذیری Android باز نشد.",
+                "Android Accessibility settings could not be opened."
+            )
         }
     }
 
     fun startSelectedCacheQueue() {
-        val queue = appCacheEntries
-            .filter { appCacheSelectedPackages.contains(it.packageName) }
-            .map { it.packageName }
-        if (queue.isEmpty()) {
-            appCacheMessage = cleanerTr(fa, "ابتدا حداقل یک برنامه را انتخاب کن.", "Select at least one app first.")
+        val selected = appCacheEntries.filter {
+            appCacheSelectedPackages.contains(it.packageName)
+        }
+        if (selected.isEmpty()) {
+            appCacheMessage = cleanerTr(
+                fa,
+                "ابتدا حداقل یک برنامه را انتخاب کن.",
+                "Select at least one app first."
+            )
             return
         }
-        appCacheQueue = queue
-        appCacheQueuePosition = 0
-        appCacheMessage = cleanerTr(
-            fa,
-            "در صفحه اطلاعات هر برنامه وارد Storage شو و فقط Clear cache را بزن؛ Clear data را انتخاب نکن.",
-            "In each app's App Info screen, open Storage and tap Clear cache only; do not choose Clear data."
-        )
-        openPerAppCacheSettings(queue.first())
+        if (!cacheAutomationAccepted) {
+            showCacheAutomationDisclosure = true
+            return
+        }
+        cacheAutomationEnabled = AppCacheCleanupCoordinator.isServiceEnabled(context)
+        if (!cacheAutomationEnabled) {
+            appCacheMessage = cleanerTr(
+                fa,
+                "سرویس پاک‌سازی هنوز در تنظیمات Android روشن نشده است.",
+                "The cache-cleanup service is not enabled in Android Settings."
+            )
+            openAccessibilitySettings()
+            return
+        }
+        val started = AppCacheCleanupCoordinator.start(context, selected)
+        cacheAutomationStatus = AppCacheCleanupCoordinator.status(context)
+        appCacheMessage = if (started) {
+            cleanerTr(
+                fa,
+                "پاک‌سازی انتخابی شروع شد. فقط دکمهٔ دقیق Clear cache در تنظیمات برنامه‌های انتخاب‌شده لمس می‌شود.",
+                "Selected-app cleanup started. Only the exact Clear cache control is tapped in the selected apps' Android Settings pages."
+            )
+        } else {
+            cleanerTr(
+                fa,
+                "شروع پاک‌سازی ممکن نشد؛ وضعیت دسترس‌پذیری و انتخاب برنامه‌ها را بررسی کن.",
+                "Could not start cleanup; check Accessibility status and the selected app list."
+            )
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            cacheAutomationEnabled = AppCacheCleanupCoordinator.isServiceEnabled(context)
+            cacheAutomationStatus = AppCacheCleanupCoordinator.status(context)
+            delay(900L)
+        }
     }
 
     val folderPicker = rememberLauncherForActivityResult(
@@ -744,41 +761,143 @@ fun CleanerScreen(fa: Boolean, onBack: () -> Unit) {
                                 }
                             }
                         }
-                        Button(
-                            onClick = { startSelectedCacheQueue() },
-                            enabled = appCacheSelectedPackages.isNotEmpty() &&
-                                appCacheQueuePosition >= appCacheQueue.size &&
-                                activeCachePackage == null,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(cleanerTr(fa, "بازکردن تنظیمات برنامه‌های انتخاب‌شده", "Open settings for selected apps"))
-                        }
-                        val nextPackage = appCacheQueue.getOrNull(appCacheQueuePosition)
-                        if (nextPackage != null && activeCachePackage == null) {
-                            Button(
-                                onClick = { openPerAppCacheSettings(nextPackage) },
+                        Text(
+                            cleanerTr(
+                                fa,
+                                if (cacheAutomationEnabled) "دسترس‌پذیری پاک‌سازی روشن است" else "برای پاک‌سازی خودکار، دسترسی ویژه لازم است",
+                                if (cacheAutomationEnabled) "Cache-cleanup accessibility is enabled" else "Special access is required for automatic cleanup"
+                            ),
+                            color = if (cacheAutomationEnabled) CleanerSuccess else CleanerWarning,
+                            fontSize = 10.sp
+                        )
+                        if (!cacheAutomationAccepted || !cacheAutomationEnabled) {
+                            OutlinedButton(
+                                onClick = {
+                                    if (!cacheAutomationAccepted) showCacheAutomationDisclosure = true
+                                    else openAccessibilitySettings()
+                                },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                val nextName = appCacheEntries.firstOrNull { it.packageName == nextPackage }?.label
-                                    ?: nextPackage
                                 Text(
                                     cleanerTr(
                                         fa,
-                                        "برنامه بعدی (" + (appCacheQueuePosition + 1) + "/" + appCacheQueue.size + "): " + nextName,
-                                        "Next app (" + (appCacheQueuePosition + 1) + "/" + appCacheQueue.size + "): " + nextName
+                                        if (cacheAutomationAccepted) "بازکردن تنظیمات و فعال‌سازی پاک‌سازی" else "مشاهده توضیح و اجازهٔ پاک‌سازی انتخابی",
+                                        if (cacheAutomationAccepted) "Open Settings to enable cache cleanup" else "Review disclosure and allow selected-app cleanup"
                                     )
                                 )
                             }
-                        } else if (appCacheQueue.isNotEmpty() && appCacheQueuePosition >= appCacheQueue.size) {
+                        }
+                        Button(
+                            onClick = { startSelectedCacheQueue() },
+                            enabled = appCacheSelectedPackages.isNotEmpty() &&
+                                cacheAutomationAccepted && cacheAutomationEnabled &&
+                                !cacheAutomationStatus.active,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(cleanerTr(fa, "شروع پاک‌سازی خودکار برنامه‌های انتخاب‌شده", "Start automatic cleanup for selected apps"))
+                        }
+                        if (cacheAutomationStatus.active) {
                             Text(
                                 cleanerTr(
                                     fa,
-                                    "تنظیمات همه برنامه‌های انتخاب‌شده باز شدند. فقط کاهش اندازه کش در آمار Android قابل گزارش است؛ حذف را برنامه به‌صورت خودکار انجام نمی‌دهد.",
-                                    "App Info was opened for every selected app. Only measured cache-size reductions can be reported; the app does not perform deletion itself."
+                                    "در حال پاک‌سازی: " + cacheAutomationStatus.processed + " از " + cacheAutomationStatus.selected,
+                                    "Cleaning: " + cacheAutomationStatus.processed + " of " + cacheAutomationStatus.selected
                                 ),
-                                color = CleanerSuccess,
-                                fontSize = 10.sp,
-                                lineHeight = 15.sp
+                                color = CleanerAccent,
+                                fontSize = 11.sp
+                            )
+                            OutlinedButton(
+                                onClick = {
+                                    AppCacheCleanupCoordinator.cancel(context)
+                                    cacheAutomationStatus = AppCacheCleanupCoordinator.status(context)
+                                    appCacheMessage = cleanerTr(fa, "پاک‌سازی توسط کاربر متوقف شد.", "Cleanup stopped by user.")
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text(cleanerTr(fa, "توقف پاک‌سازی", "Stop cleanup")) }
+                        }
+                        if (cacheAutomationStatus.processed > 0) {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    cleanerTr(
+                                        fa,
+                                        "نتیجه: " + cacheAutomationStatus.verifiedReductions + " کاهش حجم تأییدشده · " +
+                                            cacheAutomationStatus.clickedUnverified + " لمس تأییدنشده · " +
+                                            cacheAutomationStatus.skipped + " مورد ناموفق",
+                                        "Results: " + cacheAutomationStatus.verifiedReductions + " verified reductions · " +
+                                            cacheAutomationStatus.clickedUnverified + " unverified taps · " +
+                                            cacheAutomationStatus.skipped + " skipped/failed"
+                                    ),
+                                    color = CleanerTextSecondary,
+                                    fontSize = 10.sp
+                                )
+                                if (cacheAutomationStatus.freedBytes > 0L) {
+                                    Text(
+                                        cleanerTr(
+                                            fa,
+                                            "کاهش اندازهٔ کشِ اندازه‌گیری‌شده: " + formatCleanerBytes(cacheAutomationStatus.freedBytes),
+                                            "Measured cache reduction: " + formatCleanerBytes(cacheAutomationStatus.freedBytes)
+                                        ),
+                                        color = CleanerSuccess,
+                                        fontSize = 11.sp
+                                    )
+                                }
+                            }
+                        }
+                        if (cacheAutomationAccepted) {
+                            TextButton(
+                                onClick = {
+                                    AppCacheCleanupCoordinator.cancel(context)
+                                    context.getSharedPreferences(AppCacheCleanupCoordinator.PREFS, Context.MODE_PRIVATE)
+                                        .edit().putBoolean(AppCacheCleanupCoordinator.DISCLOSURE_ACCEPTED, false).commit()
+                                    cacheAutomationAccepted = false
+                                    appCacheMessage = cleanerTr(
+                                        fa,
+                                        "رضایت لغو شد؛ برای خاموش‌کردن سرویس، تنظیمات دسترس‌پذیری Android را باز کن.",
+                                        "Consent revoked. Open Android Accessibility settings to turn the service off."
+                                    )
+                                    openAccessibilitySettings()
+                                }
+                            ) {
+                                Text(cleanerTr(fa, "لغو رضایت دسترس‌پذیری", "Revoke accessibility consent"), color = CleanerAccent)
+                            }
+                        }
+                        if (showCacheAutomationDisclosure) {
+                            AlertDialog(
+                                onDismissRequest = { showCacheAutomationDisclosure = false },
+                                title = {
+                                    Text(
+                                        cleanerTr(fa, "اجازه پاک‌سازی انتخابی کش", "Consent for selected-app cache cleanup"),
+                                        color = CleanerTextPrimary
+                                    )
+                                },
+                                text = {
+                                    Text(
+                                        cleanerTr(
+                                            fa,
+                                            "برای انجام پاک‌سازی خودکار، ANTIVIRUS AL AI از سرویس دسترس‌پذیری فقط هنگام عملیاتی که خودت شروع می‌کنی استفاده می‌کند. سرویس فقط صفحه‌های تنظیمات Android و برنامه‌هایی را که انتخاب کرده‌ای می‌بیند، بخش Storage را باز می‌کند و تنها کنترل دقیق «Clear cache» را لمس می‌کند. این سرویس پیام‌ها، رمزها یا محتوای برنامه‌ها را نمی‌خواند و چیزی به سرور نمی‌فرستد؛ هرگز «Clear data»، حذف برنامه یا تغییر مجوزها را لمس نمی‌کند. می‌توانی عملیات را متوقف یا رضایت را لغو کنی. برای ادامه موافقی؟",
+                                            "To automate cleanup, ANTIVIRUS AL AI uses Accessibility only during a cleanup you start. It observes Android Settings pages for the apps you selected, opens Storage and taps only the exact Clear cache control. It does not read messages, passwords or app content, and sends nothing to a server. It never taps Clear data, Uninstall or permission controls. You can stop a run or revoke consent at any time. Do you agree?"
+                                        ),
+                                        color = CleanerTextSecondary,
+                                        fontSize = 12.sp
+                                    )
+                                },
+                                confirmButton = {
+                                    TextButton(
+                                        onClick = {
+                                            cacheAutomationAccepted = true
+                                            context.getSharedPreferences(AppCacheCleanupCoordinator.PREFS, Context.MODE_PRIVATE)
+                                                .edit().putBoolean(AppCacheCleanupCoordinator.DISCLOSURE_ACCEPTED, true).commit()
+                                            showCacheAutomationDisclosure = false
+                                            openAccessibilitySettings()
+                                        }
+                                    ) { Text(cleanerTr(fa, "موافقم؛ بازکردن تنظیمات", "Agree and open Settings")) }
+                                },
+                                dismissButton = {
+                                    TextButton(onClick = { showCacheAutomationDisclosure = false }) {
+                                        Text(cleanerTr(fa, "انصراف", "Cancel"))
+                                    }
+                                },
+                                containerColor = CleanerSurfaceSoft
                             )
                         }
                     }
