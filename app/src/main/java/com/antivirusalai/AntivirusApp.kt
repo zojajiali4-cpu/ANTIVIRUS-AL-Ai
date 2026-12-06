@@ -3625,7 +3625,7 @@ private fun StoreScreen(
     val expiryText = billingState.expiresAtEpochMillis?.let {
         java.text.DateFormat.getDateInstance().format(java.util.Date(it))
     }
-    val exactTrialAvailable = billingState.trialEligible && billingState.trialPeriodDays == 12
+    val exactTrialAvailable = billingState.checkoutReady && billingState.trialEligible && billingState.trialPeriodDays == 12
 
     Column(verticalArrangement = Arrangement.spacedBy(15.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -3682,7 +3682,7 @@ private fun StoreScreen(
             name = tr(fa, "PLUS ماهانه", "PLUS MONTHLY"),
             duration = tr(fa, "یک ماه · یک دستگاه", "1 month · 1 device"),
             offer = monthly,
-            planReady = "monthly" in billingState.activeBasePlans,
+            planReady = billingState.checkoutReady && "monthly" in billingState.activeBasePlans,
             entitled = billingState.entitled,
             loading = billingState.loading,
             trialAvailable = exactTrialAvailable,
@@ -3693,7 +3693,7 @@ private fun StoreScreen(
             name = tr(fa, "PLUS سه‌ماهه", "PLUS 3 MONTHS"),
             duration = tr(fa, "سه ماه · یک دستگاه", "3 months · 1 device"),
             offer = quarterly,
-            planReady = "quarterly" in billingState.activeBasePlans,
+            planReady = billingState.checkoutReady && "quarterly" in billingState.activeBasePlans,
             entitled = billingState.entitled,
             loading = billingState.loading,
             trialAvailable = exactTrialAvailable,
@@ -3704,7 +3704,7 @@ private fun StoreScreen(
             name = tr(fa, "PLUS سالانه", "PLUS ANNUAL"),
             duration = tr(fa, "یک سال · یک دستگاه", "1 year · 1 device"),
             offer = annual,
-            planReady = "annual" in billingState.activeBasePlans,
+            planReady = billingState.checkoutReady && "annual" in billingState.activeBasePlans,
             entitled = billingState.entitled,
             loading = billingState.loading,
             trialAvailable = exactTrialAvailable,
