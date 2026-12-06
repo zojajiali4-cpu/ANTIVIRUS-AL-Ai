@@ -1,3 +1,5 @@
+import { handleBazaarOAuth, readBazaarRefreshToken, storeBazaarRefreshToken } from "./bazaar-oauth.js";
+
 const H = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" };
 const HASH = /^[a-f0-9]{64}$/;
 const KEY_ID = /^[A-Za-z0-9._-]{1,40}$/;
@@ -437,9 +439,11 @@ async function bazaarJson(response, errorCode) {
 async function getBazaarAccessToken(env, nowSeconds) {
   const clientId = typeof env.BAZAAR_CLIENT_ID === "string" ? env.BAZAAR_CLIENT_ID : "";
   const clientSecret = typeof env.BAZAAR_CLIENT_SECRET === "string" ? env.BAZAAR_CLIENT_SECRET : "";
-  const refreshToken = typeof env.BAZAAR_REFRESH_TOKEN === "string" ? env.BAZAAR_REFRESH_TOKEN : "";
+  let refreshToken = "";
+  try { refreshToken = await readBazaarRefreshToken(env); }
+  catch { throw Error("BAZAAR_BILLING_NOT_CONFIGURED"); }
   if (!clientId || clientId.length > 512 || !clientSecret || clientSecret.length > 4096 ||
-      !refreshToken || refreshToken.length > 4096) throw Error("BAZAAR_BILLING_NOT_CONFIGURED");
+      !refreshToken || refreshToken.length > 8192) throw Error("BAZAAR_BILLING_NOT_CONFIGURED");
   const cacheKey = clientId + "|" + clientSecret + "|" + refreshToken;
   if (cachedBazaarAccessToken?.cacheKey === cacheKey &&
       cachedBazaarAccessToken.expiresAt > nowSeconds + 60) return cachedBazaarAccessToken.token;
@@ -462,6 +466,10 @@ async function getBazaarAccessToken(env, nowSeconds) {
   const expiresIn = Number(result.expires_in);
   if (!token || token.length > 8192 || !Number.isFinite(expiresIn) || expiresIn < 60) {
     throw Error("BAZAAR_API_UNAVAILABLE");
+  }
+  const rotatedRefreshToken = typeof result.refresh_token === "string" ? result.refresh_token : "";
+  if (rotatedRefreshToken && rotatedRefreshToken !== refreshToken) {
+    await storeBazaarRefreshToken(env, rotatedRefreshToken);
   }
   cachedBazaarAccessToken = {
     cacheKey, token, expiresAt: nowSeconds + Math.min(expiresIn, 3600)
@@ -632,6 +640,58 @@ export default { async fetch(req,env){
      error?.message==="CLIENT_ADDRESS_UNAVAILABLE"?"CLIENT_ADDRESS_UNAVAILABLE":"RATE_LIMIT_STORAGE_UNAVAILABLE";
    return out({error:code},503);
  }
+ if(p==="/v1/billing/bazaar/oauth/start" || p==="/v1/billing/bazaar/oauth/callback"){
+   return handleBazaarOAuth(req,env,p);
+ }
+ if(p==="/v1/billing/bazaar/status"&&req.method==="GET"){
+   try {
+     const products=configuredBazaarProducts(env);
+     const configuration=await fetchBazaarSubscriptionConfiguration(env,Math.floor(Date.now()/1000));
+     return out({ok:true,checkoutReady:configuration.activeProducts.length===2,
+       monthlySku:products[0].productId,annualSku:products[1].productId});
+   } catch(error) {
+     const code=error?.message||"";
+     if(code==="BAZAAR_BILLING_NOT_CONFIGURED"||code==="BAZAAR_OAUTH_INVALID"||
+        code==="PLUS_ENTITLEMENT_SIGNING_NOT_CONFIGURED") {
+       return out({ok:true,checkoutReady:false,monthlySku:env.BAZAAR_MONTHLY_PRODUCT_ID||null,
+         annualSku:env.BAZAAR_ANNUAL_PRODUCT_ID||null,reason:"NOT_CONFIGURED"});
+     }
+     return out({ok:false,checkoutReady:false,error:"BAZAAR_VERIFICATION_UNAVAILABLE"},503);
+   }
+ }
+ if(p==="/v1/billing/bazaar/verify"&&req.method==="POST"){
+   try {
+     const x=await body(req,16_384);
+     const subscriptionId=typeof x.subscriptionId==="string"?x.subscriptionId:"";
+     const purchaseToken=typeof x.purchaseToken==="string"?x.purchaseToken:"";
+     if(purchaseToken.length<20||purchaseToken.length>4096||/[\s\x00-\x1f\x7f]/.test(purchaseToken)) {
+       return out({error:"PURCHASE_TOKEN_INVALID"},400);
+     }
+     const products=configuredBazaarProducts(env);
+     if(!products.some(item=>item.productId===subscriptionId)) return out({error:"SUBSCRIPTION_NOT_ALLOWED"},400);
+     if(!isPlusSigningSecretConfigured(env)) return out({error:"BAZAAR_BILLING_NOT_CONFIGURED"},503);
+     const nowSeconds=Math.floor(Date.now()/1000);
+     const verified=await fetchBazaarSubscriptionPurchase(env,subscriptionId,purchaseToken,nowSeconds);
+     if(!verified.entitled) return out({error:"PURCHASE_NOT_ENTITLED",entitled:false},403);
+     const tokenHash=await sha256Hex(purchaseToken);
+     await env.DB.prepare(
+       "INSERT INTO bazaar_subscription_verifications(purchase_token_sha256,subscription_id,expires_at,verified_at) VALUES(?,?,?,?) ON CONFLICT(purchase_token_sha256) DO UPDATE SET subscription_id=excluded.subscription_id,expires_at=excluded.expires_at,verified_at=excluded.verified_at"
+     ).bind(tokenHash,subscriptionId,Math.floor(verified.expiryMillis/1000),Date.now()).run();
+     const cloudAccessToken=await issuePlusAccessToken(env,verified,nowSeconds);
+     return out({ok:true,entitled:true,subscriptionId,expiresAtEpochMillis:verified.expiryMillis,
+       autoRenewing:verified.autoRenewing,cloudAccessToken});
+   } catch(error) {
+     const code=error?.message||"";
+     if(code==="BODY_TOO_LARGE"||code==="INVALID_UTF8"||code==="INVALID_JSON") return out({error:code},400);
+     if(code==="BAZAAR_PURCHASE_TOKEN_INVALID") return out({error:"PURCHASE_TOKEN_INVALID"},400);
+     if(code==="BAZAAR_PRODUCT_MISMATCH") return out({error:"SUBSCRIPTION_NOT_ALLOWED"},400);
+     if(code==="BAZAAR_PURCHASE_INVALID") return out({error:"BAZAAR_PURCHASE_RESPONSE_INVALID"},502);
+     if(code==="BAZAAR_BILLING_NOT_CONFIGURED"||code==="PLUS_ENTITLEMENT_SIGNING_NOT_CONFIGURED"||code==="BAZAAR_OAUTH_INVALID") {
+       return out({error:"BAZAAR_BILLING_NOT_CONFIGURED"},503);
+     }
+     return out({error:"BAZAAR_VERIFICATION_UNAVAILABLE"},503);
+   }
+ }
  if(p==="/v1/url/check"&&req.method==="POST"){
    try{
      const x=await body(req),a=inspectUrl(x.url);
@@ -758,7 +818,7 @@ export default { async fetch(req,env){
       }
       const products=configuredBazaarProducts(env);
       if(!isPlusSigningSecretConfigured(env)||!env.BAZAAR_CLIENT_ID||
-         !env.BAZAAR_CLIENT_SECRET||!env.BAZAAR_REFRESH_TOKEN) {
+         !env.BAZAAR_CLIENT_SECRET) {
         return out({error:"BILLING_NOT_CONFIGURED"},503);
       }
       if(!products.some(item=>item.productId===requestedProduct)) return out({error:"PRODUCT_NOT_ALLOWED"},400);
