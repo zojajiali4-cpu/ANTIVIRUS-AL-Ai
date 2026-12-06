@@ -293,7 +293,7 @@ class SignedThreatFeedTest {
 
             val restartedStore = SignedThreatFeedStore(directory, verifier(pair)) { now }
             assertEquals(7L, restartedStore.loadCurrent()?.version)
-            assertEquals("7\\n", File(directory, "highest-version").readText(StandardCharsets.US_ASCII))
+            assertEquals("7", File(directory, "highest-version").readText(StandardCharsets.US_ASCII).trim())
         } finally {
             directory.deleteRecursively()
         }
