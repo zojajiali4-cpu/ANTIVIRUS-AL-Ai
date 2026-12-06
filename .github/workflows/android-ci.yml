@@ -71,6 +71,8 @@ jobs:
             echo "sha256=$(sha256sum "$APK" | cut -d ' ' -f 1)"
             echo "signer_certificate_sha256=${CERT_SHA256}"
             echo "signing_type=DEBUG_ONLY_NOT_FOR_STORE_RELEASE"
+            echo "install_scope=DEBUG_TEST_ONLY"
+            echo "install_notice=Fresh CI runner debug certificate; not an update package for a prior CI or publisher-signed installation."
           } > artifacts/build-info.txt
 
       # Upload is intentionally in the build job. Test/lint/emulator failures
