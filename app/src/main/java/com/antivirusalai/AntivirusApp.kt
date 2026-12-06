@@ -3690,7 +3690,7 @@ private fun StoreScreen(
                     "Cafe Bazaar billing and server verification are not fully configured yet. No payment or paid entitlement will be activated; current app features remain available without payment."
                 )
             },
-            warning = !billingState.entitled && billingState.checkoutReady && !exactTrialAvailable
+            warning = billingState.trialEligible && billingState.trialPeriodDays > 0 && !exactTrialAvailable
         )
 
         BazaarPlanCard(
