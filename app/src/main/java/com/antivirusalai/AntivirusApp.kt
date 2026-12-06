@@ -3758,8 +3758,8 @@ private fun PlanCard(
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = if (highlighted) BrandTeal else TextSecondary)
             ) {
                 Text(
-                    if (highlighted) tr(fa, "طرح فعلی", "Current plan")
-                    else tr(fa, "مشاهده جزئیات", "View plan")
+                    if (name == "12-DAY FREE TRIAL") tr(fa, "مشاهده شرایط دوره آزمایشی", "View trial terms")
+                    else tr(fa, "انتخاب طرح", "Choose plan")
                 )
             }
         }
