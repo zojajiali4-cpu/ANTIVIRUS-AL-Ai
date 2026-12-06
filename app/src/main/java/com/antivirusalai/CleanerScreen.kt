@@ -623,8 +623,8 @@ fun CleanerScreen(fa: Boolean, onBack: () -> Unit) {
                 Text(
                     cleanerTr(
                         fa,
-                        "حجم کش هر برنامه با آمار رسمی Android خوانده می‌شود. برای پاک‌کردن کش خصوصی هر برنامه، صفحه اطلاعات همان برنامه باز می‌شود و تأیید نهایی را خودت در Android انجام می‌دهی.",
-                        "Each app's cache size is read from Android's storage statistics. To clear its private cache, the app's Android App Info screen opens and you confirm the action there."
+                        "حجم کش هر برنامه با آمار Android خوانده می‌شود. برای برنامه‌های انتخاب‌شده، سرویس دسترس‌پذیری که جداگانه فعال کرده‌ای فقط کنترل دقیق Clear cache را در تنظیمات Android لمس می‌کند و سپس اندازهٔ کش را دوباره بررسی می‌کند.",
+                        "Each app's cache size is read from Android's storage statistics. For selected apps, the separately enabled Accessibility service taps only the exact Clear cache control in Android Settings and then checks the reported cache size again."
                     ),
                     color = CleanerTextSecondary,
                     fontSize = 11.sp,
