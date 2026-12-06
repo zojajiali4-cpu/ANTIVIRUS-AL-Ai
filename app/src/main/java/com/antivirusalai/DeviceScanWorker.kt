@@ -77,7 +77,7 @@ class DeviceScanWorker(appContext: Context, parameters: WorkerParameters) : Coro
                     KEY_STARTED_AT_MS to startedAt,
                     KEY_CURRENT to current,
                     KEY_TOTAL to total,
-                    KEY_CURRENT_NAME to "$current / $total • $name",
+                    KEY_CURRENT_NAME to name,
                     KEY_SCOPE_COMPLETE to false,
                     KEY_ELAPSED_MS to elapsed
                 ))
@@ -111,7 +111,7 @@ class DeviceScanWorker(appContext: Context, parameters: WorkerParameters) : Coro
         val notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle("ANTIVIRUS AL AI · Scan")
-            .setContentText(if (total > 0) "Checking accessible files · $current / $total" else "Preparing the device scan")
+            .setContentText(if (total > 0) "Checking accessible files" else "Preparing the device scan")
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setOngoing(true).setOnlyAlertOnce(true).setSilent(true)
