@@ -3150,7 +3150,11 @@ private fun SecurityToolsScreen(
         currentContentRuleState == ContentRuleBundleState.CURRENT ->
             tr(fa, "وضعیت فعلی گزارش شد اما بسته قابل خواندن نیست", "Bundle reports current but could not be loaded")
         currentContentRuleState == ContentRuleBundleState.MISSING ->
-            tr(fa, "قواعد امضاشده نصب نیست", "Signed content rules are not installed")
+            if (backgroundRulesError?.contains("published yet", ignoreCase = true) == true) {
+                tr(fa, "بستهٔ قواعد آفلاین هنوز منتشر نشده است", "Signed offline content rules have not been published yet")
+            } else {
+                tr(fa, "قواعد امضاشده روی دستگاه نصب نیست", "Signed content rules are not installed on this device")
+            }
         currentContentRuleState == ContentRuleBundleState.EXPIRED ->
             tr(fa, "قواعد امضاشده منقضی است", "Signed content rules have expired")
         else -> tr(fa, "قواعد امضاشده نامعتبر است", "Signed content rules are invalid")
