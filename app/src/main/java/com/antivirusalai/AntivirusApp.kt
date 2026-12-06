@@ -727,8 +727,8 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
                     Text(
                         tr(
                             fa,
-                            "پرداخت درون‌برنامه‌ای کافه‌بازار و مدیریت اشتراک هنوز متصل نشده‌اند. هیچ مبلغی دریافت یا اشتراکی فعال نمی‌شود. این بخش فعلاً پیش‌نمایش طرح‌هاست.",
-                            "Cafe Bazaar in-app billing and subscription management are not connected yet. No payment or subscription activation will occur. This is currently a plan preview."
+                            "دوره آزمایشی در نظر گرفته‌شده ۱۲ روز است و اشتراک‌ها فقط برای یک کاربر و یک دستگاه هستند. برای شروع یا ادامه، مدت ماهانه، سه‌ماهه یا سالانه را انتخاب می‌کنی. فعال‌سازی واقعی تا زمان ثبت محصولات و پیشنهاد ۱۲روزه در پنل کافه‌بازار و اتصال اعتبارسنجی سرور انجام نمی‌شود.",
+                            "The intended trial is 12 days, and subscriptions are limited to one user and one device. Choose monthly, 3-month or annual access. Live activation remains disabled until the products and 12-day offer are configured in Cafe Bazaar and server-side verification is connected."
                         ),
                         color = TextSecondary
                     )
@@ -3625,97 +3625,86 @@ private fun StoreScreen(
     fa: Boolean,
     onSelectPlan: (String) -> Unit
 ) {
+    val singleDevice = tr(fa, "مجوز شخصی برای یک دستگاه", "Personal licence for one device")
+    val fullProtection = tr(
+        fa,
+        "دسترسی به قابلیت‌های حرفه‌ای اسکن، پاکسازی و اطلاعات تهدید",
+        "Access to professional scanning, cleanup and threat-intelligence features"
+    )
     Column(verticalArrangement = Arrangement.spacedBy(15.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            EyebrowLabel(tr(fa, "طرح‌های عضویت", "MEMBERSHIP"))
+            EyebrowLabel(tr(fa, "اشتراک شخصی Antivirus AL AI", "ANTIVIRUS AL AI PERSONAL MEMBERSHIP"))
             Text(tr(fa, "فروشگاه", "Store"), color = TextPrimary, fontSize = 25.sp, fontWeight = FontWeight.Bold)
             Text(
-                tr(fa, "امکانات تکمیلی برای نیازهای مختلف", "Plans for different security needs"),
+                tr(fa, "۱۲ روز استفاده رایگان؛ سپس انتخاب یکی از سه مدت اشتراک", "12 days free, then choose one of three subscription durations"),
                 color = TextSecondary,
                 fontSize = 12.sp
             )
         }
 
         InfoBanner(
-            title = tr(fa, "پرداخت هنوز فعال نیست", "Checkout is not active"),
+            title = tr(fa, "دوره آزمایشی ۱۲ روزه", "12-day free trial"),
             body = tr(
                 fa,
-                "این نسخه کاتالوگ طرح‌ها را نشان می‌دهد. پرداخت کافه‌بازار، قیمت‌گذاری منطقه‌ای و مدیریت اشتراک هنوز متصل نشده‌اند؛ هیچ مبلغی دریافت نمی‌شود.",
-                "This version displays the plan catalogue only. Cafe Bazaar billing, regional pricing and subscription management are not connected. No payment will be taken."
+                "دسترسی آزمایشی برای یک کاربر و یک دستگاه است. پس از آن فقط طرح ماهانه، سه‌ماهه یا سالانه ارائه می‌شود. قیمت و زمان اولین پرداخت پیش از تأیید نهایی در صفحه امن کافه‌بازار نمایش داده خواهد شد.",
+                "The trial is for one user and one device. After it, only monthly, 3-month and annual plans are offered. The price and first charge date will be shown in Cafe Bazaar's secure confirmation screen."
+            ),
+            warning = false
+        )
+
+        InfoBanner(
+            title = tr(fa, "فعال‌سازی پرداخت در حال تکمیل است", "Checkout setup is being completed"),
+            body = tr(
+                fa,
+                "کاتالوگ طرح‌ها در برنامه آماده است؛ اما محصولات سه‌گانه، پیشنهاد آزمایشی ۱۲ روزه و تأیید خرید سمت سرور هنوز در پنل بازار و سرور به‌طور کامل فعال نشده‌اند. تا تکمیل آن هیچ پرداختی از برنامه انجام نمی‌شود.",
+                "The in-app plan catalogue is ready, but the three subscription products, 12-day trial offer and server-side purchase verification are not fully enabled in Bazaar and the backend yet. No payment will be taken by this app until setup is complete."
             ),
             warning = true
         )
 
         PlanCard(
             fa = fa,
-            name = "FREE",
-            subtitle = tr(fa, "امنیت پایه، بدون هزینه", "Essential protection, no cost"),
-            price = tr(fa, "رایگان", "Free"),
-            badge = tr(fa, "طرح فعلی", "CURRENT"),
+            name = "12-DAY FREE TRIAL",
+            subtitle = tr(fa, "دوره آزمایشی رایگان", "Free trial period"),
+            price = tr(fa, "۱۲ روز · رایگان", "12 days · Free"),
+            badge = tr(fa, "شروع عضویت", "TRIAL"),
             highlighted = true,
             features = listOf(
-                tr(fa, "اسکن سریع انتخابی و تحلیل پایه APK", "Selected-file scan and basic APK analysis"),
-                tr(fa, "گزارش شفاف و نمایش شواهد", "Transparent reports and evidence"),
-                tr(fa, "ذخیره نسخه رمزنگاری‌شده فایل", "Encrypted private copy"),
-                tr(fa, "پردازش محلی بدون آپلود محتوا", "Local processing without content uploads")
+                fullProtection,
+                singleDevice,
+                tr(fa, "پس از پایان دوره، انتخاب یکی از سه طرح پولی", "Choose one of the three paid plans after the trial")
             ),
-            onSelect = { onSelectPlan("FREE") }
+            onSelect = { onSelectPlan("12-DAY FREE TRIAL") }
         )
         PlanCard(
             fa = fa,
-            name = "PLUS",
-            subtitle = tr(fa, "اشتراک ماهانه", "Monthly membership"),
-            price = tr(fa, "قیمت هنگام عرضه", "Price at launch"),
-            badge = tr(fa, "به‌زودی", "COMING"),
+            name = "PLUS MONTHLY",
+            subtitle = tr(fa, "اشتراک ماهانه", "Monthly subscription"),
+            price = tr(fa, "قیمت نهایی در کافه‌بازار", "Final price in Cafe Bazaar"),
+            badge = tr(fa, "یک‌ماهه", "1 MONTH"),
             highlighted = false,
-            features = listOf(
-                tr(fa, "به‌روزرسانی بانک تهدید پس از انتشار", "Threat-feed updates after launch"),
-                tr(fa, "اعتبارسنجی اختیاری هش فایل", "Optional hash reputation"),
-                tr(fa, "گزارش‌های امنیتی تکمیلی", "Expanded security reports")
-            ),
+            features = listOf(fullProtection, singleDevice),
             onSelect = { onSelectPlan("PLUS MONTHLY") }
         )
         PlanCard(
             fa = fa,
+            name = "PLUS 3 MONTHS",
+            subtitle = tr(fa, "اشتراک سه‌ماهه", "Three-month subscription"),
+            price = tr(fa, "قیمت نهایی در کافه‌بازار", "Final price in Cafe Bazaar"),
+            badge = tr(fa, "سه‌ماهه", "3 MONTHS"),
+            highlighted = false,
+            features = listOf(fullProtection, singleDevice),
+            onSelect = { onSelectPlan("PLUS QUARTERLY") }
+        )
+        PlanCard(
+            fa = fa,
             name = "PLUS ANNUAL",
-            subtitle = tr(fa, "اشتراک سالانه", "Annual membership"),
-            price = tr(fa, "قیمت هنگام عرضه", "Price at launch"),
-            badge = tr(fa, "به‌زودی", "COMING"),
+            subtitle = tr(fa, "اشتراک سالانه", "Annual subscription"),
+            price = tr(fa, "قیمت نهایی در کافه‌بازار", "Final price in Cafe Bazaar"),
+            badge = tr(fa, "سالانه", "1 YEAR"),
             highlighted = false,
-            features = listOf(
-                tr(fa, "تمام قابلیت‌های طرح PLUS", "All PLUS features"),
-                tr(fa, "مدیریت و بازیابی اشتراک", "Subscription management and restoration"),
-                tr(fa, "قیمت‌گذاری منطقه‌ای شفاف", "Transparent regional pricing")
-            ),
+            features = listOf(fullProtection, singleDevice),
             onSelect = { onSelectPlan("PLUS ANNUAL") }
-        )
-        PlanCard(
-            fa = fa,
-            name = "PRO FAMILY",
-            subtitle = tr(fa, "برای چند دستگاه", "For multiple devices"),
-            price = tr(fa, "قیمت هنگام عرضه", "Price at launch"),
-            badge = tr(fa, "به‌زودی", "COMING"),
-            highlighted = false,
-            features = listOf(
-                tr(fa, "مدیریت چند دستگاه با رضایت کاربران", "Multi-device management with user consent"),
-                tr(fa, "نمای کلی امنیت خانواده", "Family security overview"),
-                tr(fa, "مدیریت اعضا و اشتراک", "Member and plan management")
-            ),
-            onSelect = { onSelectPlan("PRO FAMILY") }
-        )
-        PlanCard(
-            fa = fa,
-            name = "LIFETIME OFFLINE",
-            subtitle = tr(fa, "مجوز یک‌باره برای ابزارهای محلی", "One-time licence for local tools"),
-            price = tr(fa, "قیمت هنگام عرضه", "Price at launch"),
-            badge = tr(fa, "به‌زودی", "COMING"),
-            highlighted = false,
-            features = listOf(
-                tr(fa, "قابلیت‌های محلی بدون سرویس ابری", "Local features without cloud dependency"),
-                tr(fa, "بدون تمدید اشتراک", "No subscription renewal"),
-                tr(fa, "به‌روزرسانی امنیتی طبق شرایط عرضه", "Security updates under release terms")
-            ),
-            onSelect = { onSelectPlan("LIFETIME OFFLINE") }
         )
     }
 }
