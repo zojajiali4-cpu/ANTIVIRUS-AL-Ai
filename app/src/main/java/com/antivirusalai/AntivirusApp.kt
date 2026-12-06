@@ -720,8 +720,8 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
                         Text(
                             tr(
                                 fa,
-                                "Antivirus ALai  •  نسخه آزمایشی ${BuildConfig.VERSION_NAME}",
-                                "Antivirus ALai  •  DEVELOPMENT BUILD ${BuildConfig.VERSION_NAME}"
+                                "Antivirus AL AI  •  نسخه آزمایشی ${BuildConfig.VERSION_NAME}",
+                                "Antivirus AL AI  •  DEVELOPMENT BUILD ${BuildConfig.VERSION_NAME}"
                             ),
                             color = TextTertiary,
                             fontSize = 10.sp,
@@ -746,8 +746,8 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
                         Text(
                             tr(
                                 fa,
-                                "برای پشتیبانی، گزارش اشکال یا پیشنهادهای مربوط به Antivirus ALai از ایمیل رسمی زیر استفاده کن:",
-                                "For support, bug reports, or suggestions about Antivirus ALai, use the official email below:"
+                                "برای پشتیبانی، گزارش اشکال یا پیشنهادهای مربوط به Antivirus AL AI از ایمیل رسمی زیر استفاده کن:",
+                                "For support, bug reports, or suggestions about Antivirus AL AI, use the official email below:"
                             ),
                             color = TextSecondary
                         )
@@ -760,7 +760,7 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
                                 .clickable {
                                     val intent = Intent(Intent.ACTION_SENDTO).apply {
                                         data = Uri.parse("mailto:$SUPPORT_EMAIL")
-                                        putExtra(Intent.EXTRA_SUBJECT, "Antivirus ALai Support")
+                                        putExtra(Intent.EXTRA_SUBJECT, "Antivirus AL AI Support")
                                     }
                                     try {
                                         context.startActivity(intent)
@@ -984,7 +984,7 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
         AlertDialog(
             onDismissRequest = { showAbout = false },
             containerColor = SurfaceRaised,
-            title = { Text("Antivirus ALai", color = TextPrimary) },
+            title = { Text("Antivirus AL AI", color = TextPrimary) },
             text = {
                 Text(
                     tr(
@@ -1013,7 +1013,7 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
                     tr(
                         fa,
                         "ابتدا یک نسخه رمزنگاری‌شده AES-GCM ساخته و هش آن تأیید می‌شود؛ سپس برنامه فقط از Android یا ارائه‌دهنده فایل درخواست حذف فایل مبدأ را می‌کند. حذف ممکن است به‌دلیل محدودیت مجوز ناموفق باشد. این عملیات برنامه نصب‌شده را uninstall نمی‌کند و حذف امن فیزیکی روی حافظه فلش تضمین‌پذیر نیست.",
-                        "Antivirus ALai first creates and verifies an AES-GCM encrypted copy, then asks Android or the file provider to remove the source. Deletion can fail because of permission restrictions. This does not uninstall installed apps, and physical secure erasure cannot be guaranteed on flash storage."
+                        "Antivirus AL AI first creates and verifies an AES-GCM encrypted copy, then asks Android or the file provider to remove the source. Deletion can fail because of permission restrictions. This does not uninstall installed apps, and physical secure erasure cannot be guaranteed on flash storage."
                     ),
                     color = TextSecondary
                 )
@@ -1064,7 +1064,7 @@ private fun BrandHeader(
             }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    "Antivirus ALai",
+                    "Antivirus AL AI",
                     color = TextPrimary,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.ExtraBold,
