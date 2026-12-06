@@ -3159,7 +3159,7 @@ private fun SecurityToolsScreen(
         backgroundFeedError?.takeIf { it.isNotBlank() }?.let {
             tr(fa, "خطای دریافت فید هش: ${it.take(140)}", "Hash-feed refresh error: ${it.take(140)}")
         },
-        backgroundRulesError?.takeIf { it.isNotBlank() }?.let {
+        backgroundRulesError?.takeIf { it.isNotBlank() && currentContentRuleState != ContentRuleBundleState.MISSING }?.let {
             tr(fa, "خطای دریافت قواعد: ${it.take(140)}", "Content-rule refresh error: ${it.take(140)}")
         }
     ).joinToString(" · ")
@@ -3677,8 +3677,8 @@ private fun StoreScreen(
                 )
                 billingState.checkoutReady -> tr(
                     fa,
-                    "قیمت نهایی و شرایط تمدید از کافه‌بازار دریافت می‌شود. ",
-                    "Final localized pricing and renewal terms come from Cafe Bazaar. "
+                    "قیمت نهایی و شرایط تمدید پیش از تأیید خرید در کافه‌بازار نمایش داده می‌شود.",
+                    "Final pricing and renewal terms are shown by Cafe Bazaar before purchase confirmation."
                 )
                 else -> tr(
                     fa,
@@ -3686,7 +3686,7 @@ private fun StoreScreen(
                     "Cafe Bazaar billing and server verification are not fully configured yet. No payment or paid entitlement will be activated; current app features remain available without payment."
                 )
             },
-            warning = !billingState.entitled && !exactTrialAvailable
+            warning = !billingState.entitled && billingState.checkoutReady && !exactTrialAvailable
         )
 
         BazaarPlanCard(
