@@ -1,0 +1,59 @@
+package com.antivirusalai
+
+import ir.cafebazaar.poolakey.entity.PurchaseInfo
+import ir.cafebazaar.poolakey.entity.PurchaseState
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class BazaarBillingManagerTest {
+    private val products = mapOf(
+        "alai_plus_monthly" to "monthly",
+        "alai_plus_quarterly" to "quarterly",
+        "alai_plus_annual" to "annual"
+    )
+
+    private fun purchase(productId: String, payload: String) = PurchaseInfo(
+        orderId = "order-1",
+        purchaseToken = "bazaar-purchase-token-123456789",
+        payload = payload,
+        packageName = "com.antivirusalai",
+        purchaseState = PurchaseState.PURCHASED,
+        purchaseTime = 1_800_000_000_000L,
+        productId = productId,
+        originalJson = "{}",
+        dataSignature = ""
+    )
+
+    @Test fun resolvesNormalMonthlySkuDirectly() {
+        val result = resolveExpectedBazaarProductId(
+            purchase("alai_plus_monthly", "alai-plan-v1:monthly:nonce"),
+            products
+        )
+        assertEquals("alai_plus_monthly", result)
+    }
+
+    @Test fun resolvesDifferentBazaarTrialSkuOnlyUsingSelectedPlanPayload() {
+        val result = resolveExpectedBazaarProductId(
+            purchase("bazaar_trial_alias", "alai-plan-v1:quarterly:nonce"),
+            products
+        )
+        assertEquals("alai_plus_quarterly", result)
+    }
+
+    @Test fun rejectsUnknownBazaarSkuWithoutSelectedPlanPayload() {
+        val result = resolveExpectedBazaarProductId(
+            purchase("bazaar_trial_alias", "untrusted-payload"),
+            products
+        )
+        assertNull(result)
+    }
+
+    @Test fun rejectsPayloadForPlanOutsideTheConfiguredCatalogue() {
+        val result = resolveExpectedBazaarProductId(
+            purchase("bazaar_trial_alias", "alai-plan-v1:family:nonce"),
+            products
+        )
+        assertNull(result)
+    }
+}

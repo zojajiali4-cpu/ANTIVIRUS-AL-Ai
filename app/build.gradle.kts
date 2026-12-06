@@ -10,6 +10,11 @@ val releaseStoreFilePath = providers.environmentVariable("ALAI_RELEASE_STORE_FIL
 val releaseStorePassword = providers.environmentVariable("ALAI_RELEASE_STORE_PASSWORD").orNull
 val releaseKeyAlias = providers.environmentVariable("ALAI_RELEASE_KEY_ALIAS").orNull
 val releaseKeyPassword = providers.environmentVariable("ALAI_RELEASE_KEY_PASSWORD").orNull
+val releaseVersionCode = providers.environmentVariable("ALAI_VERSION_CODE").orNull?.toIntOrNull() ?: 3
+val releaseVersionName = providers.environmentVariable("ALAI_VERSION_NAME").orNull
+    ?.takeIf { it.matches(Regex("[0-9]+\\.[0-9]+\\.[0-9]+")) } ?: "0.3.0"
+if (releaseVersionCode <= 0) throw GradleException("ALAI_VERSION_CODE must be a positive integer.")
+
 val releaseSigningConfigured = listOf(
     releaseStoreFilePath,
     releaseStorePassword,
@@ -25,9 +30,13 @@ android {
         applicationId = "com.antivirusalai"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = releaseVersionCode
+        versionName = releaseVersionName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("String", "ALAI_API_BASE_URL", "\"https://antivirus-al-ai-api.zojajiali4.workers.dev\"")
+        buildConfigField("String", "ALAI_MONTHLY_PRODUCT_ID", "\"alai_plus_monthly\"")
+        buildConfigField("String", "ALAI_QUARTERLY_PRODUCT_ID", "\"alai_plus_quarterly\"")
+        buildConfigField("String", "ALAI_ANNUAL_PRODUCT_ID", "\"alai_plus_annual\"")
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
         }
@@ -83,6 +92,7 @@ kotlin {
 
 dependencies {
     implementation(libs.androidx.activity.compose)
+    implementation(libs.poolakey)
     implementation("androidx.documentfile:documentfile:1.0.1")
     implementation("androidx.work:work-runtime-ktx:2.12.0")
     implementation(libs.androidx.compose.animation.core)
@@ -92,6 +102,7 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     debugImplementation(libs.androidx.compose.ui.tooling)
     testImplementation(libs.junit)
+    testImplementation("org.json:json:20240303")
     androidTestImplementation("androidx.test:core:1.6.1")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test:runner:1.6.2")
