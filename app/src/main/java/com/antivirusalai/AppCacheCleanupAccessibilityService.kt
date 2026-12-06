@@ -461,11 +461,20 @@ class AppCacheCleanupAccessibilityService : AccessibilityService() {
 
     private fun verifyAfterClick(packageName: String) {
         serviceScope.launch {
-            delay(1_200)
-            if (!AppCacheCleanupCoordinator.isActive(this@AppCacheCleanupAccessibilityService)) return@launch
-            if (AppCacheCleanupCoordinator.currentPackage(this@AppCacheCleanupAccessibilityService) != packageName) return@launch
-            val before = AppCacheCleanupCoordinator.beforeBytes(this@AppCacheCleanupAccessibilityService, packageName)
-            val after = withContext(Dispatchers.IO) { readCacheBytes(packageName) }
+            val before = AppCacheCleanupCoordinator.beforeBytes(
+                this@AppCacheCleanupAccessibilityService,
+                packageName
+            )
+            var after: Long? = null
+            var attempt = 0
+            while (attempt < 4) {
+                delay(750L)
+                if (!AppCacheCleanupCoordinator.isActive(this@AppCacheCleanupAccessibilityService)) return@launch
+                if (AppCacheCleanupCoordinator.currentPackage(this@AppCacheCleanupAccessibilityService) != packageName) return@launch
+                after = withContext(Dispatchers.IO) { readCacheBytes(packageName) }
+                if (before != null && after != null && after < before) break
+                attempt += 1
+            }
             val outcome = if (before != null && after != null && after < before) {
                 "CACHE_REDUCED"
             } else {
