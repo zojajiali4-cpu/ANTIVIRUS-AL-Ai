@@ -3632,7 +3632,7 @@ private fun StoreScreen(
             EyebrowLabel(tr(fa, "اشتراک شخصی و دوره آزمایشی", "PERSONAL MEMBERSHIP & FREE TRIAL"))
             Text(tr(fa, "فروشگاه", "Store"), color = TextPrimary, fontSize = 25.sp, fontWeight = FontWeight.Bold)
             Text(
-                tr(fa, "۱۲ روز رایگان؛ سپس انتخاب ماهانه، سه‌ماهه یا سالانه", "12 days free, then choose monthly, 3-month or annual"),
+                tr(fa, "با انتخاب هر طرح، ۱۲ روز رایگان؛ سپس تمدید همان اشتراک", "Choose a plan: 12 days free, then that subscription renews"),
                 color = TextSecondary, fontSize = 12.sp
             )
         }
@@ -3655,8 +3655,8 @@ private fun StoreScreen(
                 )
                 exactTrialAvailable -> tr(
                     fa,
-                    "با انتخاب یکی از سه طرح، ۱۲ روز رایگان طبق پیشنهاد رسمی بازار اعمال می‌شود. مبلغ و تاریخ اولین پرداخت همان طرح پیش از تأیید نهایی در صفحه امن بازار نمایش داده می‌شود.",
-                    "Choose one of the three plans to use the official 12-day Bazaar trial. The plan price and first charge date are shown before final confirmation."
+                    "در صورت واجد شرایط بودن، بازار ۱۲ روز رایگان را روی همان طرح انتخابی اعمال می‌کند. پیش از تأیید نهایی، تاریخ پایان دوره، مبلغ و زمان اولین پرداخت در صفحهٔ امن بازار نمایش داده می‌شود؛ پس از دوره، همان اشتراک طبق شرایط بازار تمدید می‌شود.",
+                    "When eligible, Bazaar applies 12 free days to the selected plan. Its secure confirmation screen shows the trial end date, price and first charge date before confirmation; the selected subscription then renews under Bazaar's terms."
                 )
                 billingState.trialEligible && billingState.trialPeriodDays > 0 -> tr(
                     fa,
@@ -3795,7 +3795,7 @@ private fun BazaarPlanCard(
                     when {
                         entitled -> tr(fa, "اشتراک فعال است", "Membership active")
                         loading -> tr(fa, "در حال بررسی…", "Verifying…")
-                        trialAvailable -> tr(fa, "شروع دوره رایگان ۱۲ روزه", "Start 12-day free trial")
+                        trialAvailable -> tr(fa, "شروع طرح انتخابی با ۱۲ روز رایگان", "Start selected plan with 12 days free")
                         available -> tr(fa, "ادامه با کافه‌بازار", "Continue with Cafe Bazaar")
                         else -> tr(fa, "پس از فعال‌سازی بازار در دسترس است", "Available after Bazaar setup")
                     }
