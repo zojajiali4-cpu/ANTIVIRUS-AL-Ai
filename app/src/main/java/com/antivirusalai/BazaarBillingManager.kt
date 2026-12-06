@@ -19,6 +19,17 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
 
+internal fun resolveExpectedBazaarProductId(purchase: PurchaseInfo, products: Map<String, String>): String? {
+    if (purchase.productId in products) return purchase.productId
+    // Bazaar may return a trial SKU instead of the selected subscription SKU.
+    // The payload identifies the selected plan, but only server-side Bazaar
+    // verification of that exact product/token pair can grant entitlement.
+    val prefix = "alai-plan-v1:"
+    if (!purchase.payload.startsWith(prefix)) return null
+    val plan = purchase.payload.removePrefix(prefix).substringBefore(':')
+    return products.entries.firstOrNull { it.value == plan }?.key
+}
+
 data class BazaarPlanOffer(val productId: String, val title: String, val description: String, val formattedPrice: String)
 data class BazaarBillingUiState(
     val connected: Boolean = false, val loading: Boolean = false,
@@ -119,16 +130,18 @@ class BazaarBillingManager(
             publish(state.copy(message = "این طرح هنوز برای خرید تأیید و آماده نشده است.")); return
         }
         publish(state.copy(loading = true, message = null, cloudAccessToken = null))
-        payment.subscribeProduct(registry, PurchaseRequest(productId = productId, payload = UUID.randomUUID().toString())) {
+        payment.subscribeProduct(registry, PurchaseRequest(productId = productId, payload = "alai-plan-v1:" + plan + ":" + UUID.randomUUID())) {
             purchaseFlowBegan { if (!closed) publish(state.copy(loading = true, message = null)) }
             failedToBeginFlow { error ->
                 if (!closed) publish(state.copy(loading = false, message = "شروع پرداخت بازار ناموفق بود: " + (error.message ?: "خطای نامشخص").take(120)))
             }
             purchaseSucceed { purchase ->
                 if (closed) return@purchaseSucceed
-                if (purchase.productId != productId || purchase.purchaseState != PurchaseState.PURCHASED) {
-                    publish(state.copy(loading = false, entitled = false, cloudAccessToken = null, message = "اطلاعات خرید با محصول انتخاب‌شده مطابقت ندارد."))
-                } else scope.launch { verifyPurchase(purchase) }
+                val expectedProductId = resolveExpectedBazaarProductId(purchase, products)
+                if (expectedProductId != productId || purchase.purchaseState != PurchaseState.PURCHASED) {
+                    publish(state.copy(loading = false, entitled = false, cloudAccessToken = null,
+                        message = "کافه‌بازار شناسه یا اطلاعات طرح را تغییر داده است؛ تا تأیید دقیق سرور، دسترسی پولی فعال نمی‌شود."))
+                } else scope.launch { verifyPurchase(purchase, expectedProductId) }
             }
             purchaseCanceled { if (!closed) publish(state.copy(loading = false, message = "پرداخت لغو شد؛ تغییری در دسترسی حساب ایجاد نشد.")) }
             purchaseFailed { error ->
@@ -151,14 +164,17 @@ class BazaarBillingManager(
         payment.getSubscribedProducts {
             querySucceed { purchases ->
                 if (closed) return@querySucceed
-                val owned = purchases.filter { it.productId in products && it.purchaseState == PurchaseState.PURCHASED }
+                val owned = purchases.mapNotNull { purchase ->
+                    if (purchase.purchaseState != PurchaseState.PURCHASED) null
+                    else resolveExpectedBazaarProductId(purchase, products)?.let { it to purchase }
+                }
                 if (owned.isEmpty()) publish(state.copy(loading = false, entitled = false, isTrial = false,
                     cloudAccessToken = null, currentBasePlanId = null, expiresAtEpochMillis = null,
                     message = if (showRestoreMessage) "اشتراک فعالی برای این حساب بازار پیدا نشد. امکانات پایه همچنان رایگان است." else state.message))
                 else scope.launch {
-                    for (purchase in owned.sortedByDescending { it.purchaseTime }) {
+                    for ((expectedProductId, purchase) in owned.sortedByDescending { it.second.purchaseTime }) {
                         if (closed) return@launch
-                        verifyPurchase(purchase)
+                        verifyPurchase(purchase, expectedProductId)
                         if (state.entitled) return@launch
                     }
                     if (!state.entitled && showRestoreMessage) publish(state.copy(loading = false,
@@ -172,11 +188,13 @@ class BazaarBillingManager(
         }
     }
 
-    private suspend fun verifyPurchase(purchase: PurchaseInfo) {
-        val plan = products[purchase.productId] ?: return
+    private suspend fun verifyPurchase(purchase: PurchaseInfo, expectedProductId: String) {
+        val plan = products[expectedProductId] ?: return
         publish(state.copy(loading = true, entitled = false, cloudAccessToken = null, message = null))
         val result = runCatching { withContext(Dispatchers.IO) {
-            CloudBillingApi.verifySubscription(purchase.productId, purchase.purchaseToken)
+            // The server independently validates this token against the selected SKU.
+            // A client-side trial SKU alias never grants access by itself.
+            CloudBillingApi.verifySubscription(expectedProductId, purchase.purchaseToken)
         } }
         if (closed) return
         val entitlement = result.getOrNull()
