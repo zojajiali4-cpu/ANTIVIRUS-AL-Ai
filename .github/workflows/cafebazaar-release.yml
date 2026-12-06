@@ -1,6 +1,9 @@
 name: CafeBazaar signed release
 
 on:
+  push:
+    tags:
+      - "cafebazaar-v*"
   workflow_dispatch:
     inputs:
       confirmation:
@@ -17,7 +20,7 @@ concurrency:
 
 jobs:
   signed-release:
-    if: ${{ github.event.inputs.confirmation == 'BUILD_SIGNED_RELEASE' }}
+    if: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.confirmation == 'BUILD_SIGNED_RELEASE' }}
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
