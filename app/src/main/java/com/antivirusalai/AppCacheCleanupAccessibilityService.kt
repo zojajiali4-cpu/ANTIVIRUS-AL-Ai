@@ -58,12 +58,19 @@ internal object CacheCleanupAccessibilityPolicy {
         "حذف حافظه پنهان",
         "پاک کردن حافظه پنهان",
         "پاک‌کردن حافظه پنهان",
+        "پاکسازی حافظه پنهان",
+        "پاک‌سازی حافظه پنهان",
+        "خالی کردن حافظه پنهان",
+        "پاک کردن حافظه نهان",
+        "پاکسازی کش",
         "مسح ذاكرة التخزين المؤقت",
         "مسح التخزين المؤقت",
         "limpar cache",
         "limpar a cache",
         "清除缓存",
-        "キャッシュを削除"
+        "キャッシュを削除",
+        "Borrar caché",
+        "Effacer le cache"
     )
 
     fun isAllowedSettingsPackage(packageName: String?): Boolean =
