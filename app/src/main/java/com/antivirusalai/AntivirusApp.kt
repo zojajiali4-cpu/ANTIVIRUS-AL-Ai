@@ -3846,7 +3846,7 @@ private fun SettingsScreen(
         SettingsRow(
             icon = "shield",
             title = tr(fa, "امنیت و مجوزها", "Security and permissions"),
-            description = tr(fa, "محدودیت‌ها و دسترسی‌های نسخه فعلی", "Current app permissions and boundaries"),
+            description = tr(fa, "تنظیمات دسترسی و امنیت دستگاه", "Security and device access settings"),
             onClick = { onFeature("permissions") }
         )
         SettingsRow(
@@ -3854,15 +3854,6 @@ private fun SettingsScreen(
             title = tr(fa, "پشتیبانی", "Support"),
             description = SUPPORT_EMAIL,
             onClick = { onFeature("support") }
-        )
-        InfoBanner(
-            title = tr(fa, "شفافیت قابلیت‌ها", "Capability transparency"),
-            body = tr(
-                fa,
-                "این نسخه فایل‌های قابل‌دسترسی را بررسی می‌کند. عدم تطبیق با بانک تهدید تضمین ایمنی نیست؛ اسکن دادهٔ خصوصی برنامه‌های دیگر و محافظت کامل ترافیک شبکه ارائه نمی‌شود.",
-                "This version scans files Android makes accessible. A threat-feed no-match is not a safety guarantee; other apps' private data and full network traffic are not scanned."
-            ),
-            warning = true
         )
     }
 }
