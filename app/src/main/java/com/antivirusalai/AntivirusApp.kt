@@ -117,6 +117,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private const val SUPPORT_EMAIL = "Zojajiali4@gmail.com"
+private const val PRIVACY_POLICY_URL = "https://antivirus-al-ai-privacy.zojajiali4.workers.dev/"
 
 private val AppBackground = Color(0xFF0B0618)
 private val SurfaceBase = Color(0xFF171027)
@@ -1210,8 +1211,8 @@ private fun DashboardScreen(
     val ruleVersion = currentContentRules?.version
     val threatIntelDetail = tr(
         fa,
-        "هش $activeHashCount · شاخص شبکه $networkIocCount (فراداده) ${feedVersion?.let { "· v$it" } ?: ""} / قواعد $ruleCount${ruleVersion?.let { "· v$it" } ?: ""}",
-        "$activeHashCount active hashes · $networkIocCount network IOCs (metadata only) ${feedVersion?.let { "· v$it" } ?: ""} / $ruleCount rules${ruleVersion?.let { "· v$it" } ?: ""}"
+        "هش $activeHashCount · منابع: ${currentThreatFeed?.sourceCounts?.toSortedMap()?.entries?.joinToString(", ") { it.key + ":" + it.value }.orEmpty()} · قواعد: $ruleCount",
+        "$activeHashCount active hashes · sources: ${currentThreatFeed?.sourceCounts?.toSortedMap()?.entries?.joinToString(", ") { it.key + ":" + it.value }.orEmpty()} · rules: $ruleCount"
     )
     Column(verticalArrangement = Arrangement.spacedBy(23.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -3115,11 +3116,29 @@ private fun SecurityToolsScreen(
     val contentRulesAreCurrent = currentContentRules != null &&
         currentContentRuleState == ContentRuleBundleState.CURRENT
     val threatIntelReady = feedIsCurrent && contentRulesAreCurrent && currentFeed?.truncated != true
+    val feedSourceSummary = currentFeed?.sourceCounts
+        ?.toSortedMap()
+        ?.entries
+        ?.joinToString(", ") { it.key + ":" + it.value }
+        .orEmpty()
+    val feedIssuedLabel = currentFeed?.issuedAtEpochSeconds
+        ?.takeIf { it > 0L }
+        ?.let {
+            android.text.format.DateFormat.format(
+                "yyyy-MM-dd HH:mm",
+                java.util.Date(it * 1000L)
+            ).toString()
+        }
+        .orEmpty()
     val feedStatusSummary = when {
-        currentFeed?.truncated == true -> tr(fa, "فید محدودشده", "Feed is truncated")
+        currentFeed?.truncated == true -> tr(fa, "فید ناقص است", "Feed is incomplete")
         currentFeedStatus.freshness == ThreatFeedFreshness.STALE -> tr(fa, "فید هش منقضی شده", "Hash feed is stale")
         currentFeed != null && activeHashCount == 0 -> tr(fa, "هیچ هش فایل فعالی وجود ندارد", "No active file-hash indicators")
-        feedIsCurrent -> tr(fa, "فید هش معتبر · $activeHashCount هش فعال · $networkIocCount شاخص شبکه (فراداده) · نسخه ${currentFeed?.version}", "Valid hash feed · $activeHashCount active hashes · $networkIocCount network IOCs (metadata only) · v${currentFeed?.version}")
+        feedIsCurrent -> tr(
+            fa,
+            "فید آنلاین معتبر · $activeHashCount هش فعال · نسخه ${currentFeed?.version} · منابع: $feedSourceSummary · انتشار: $feedIssuedLabel",
+            "Live signed hash feed · $activeHashCount active hashes · v${currentFeed?.version} · sources: $feedSourceSummary · issued: $feedIssuedLabel"
+        )
         else -> tr(fa, "فید هش معتبر در دسترس نیست", "No valid hash feed is available")
     }
     val contentRulesSnapshot = currentContentRules
@@ -3768,6 +3787,19 @@ private fun SettingsScreen(
     onAbout: () -> Unit,
     onFeature: (String) -> Unit
 ) {
+    val context = LocalContext.current
+    val openPrivacyPolicy: () -> Unit = {
+        runCatching {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PRIVACY_POLICY_URL)))
+        }.onFailure {
+            Toast.makeText(
+                context,
+                tr(fa, "صفحهٔ سیاست حریم خصوصی باز نشد.", "Could not open the privacy policy page."),
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
             EyebrowLabel(tr(fa, "شخصی‌سازی", "PREFERENCES"))
@@ -3789,6 +3821,13 @@ private fun SettingsScreen(
         )
         SettingsRow(
             icon = "shield",
+            title = tr(fa, "سیاست حفظ حریم خصوصی", "Privacy policy"),
+            description = tr(fa, "مشاهدهٔ سیاست عمومی فارسی و انگلیسی", "Read the public Persian and English policy"),
+            action = tr(fa, "بازکردن", "OPEN"),
+            onClick = openPrivacyPolicy
+        )
+        SettingsRow(
+            icon = "shield",
             title = tr(fa, "بررسی فهرست برنامه‌های نصب‌شده", "Installed-app inventory inspection"),
             description = if (appInventoryConsent) {
                 tr(fa, "رضایت داده شده؛ بررسی محلی فعال است", "Consent granted; local inspection enabled")
@@ -3807,7 +3846,7 @@ private fun SettingsScreen(
         SettingsRow(
             icon = "shield",
             title = tr(fa, "امنیت و مجوزها", "Security and permissions"),
-            description = tr(fa, "محدودیت‌ها و دسترسی‌های نسخه فعلی", "Current app permissions and boundaries"),
+            description = tr(fa, "تنظیمات دسترسی و امنیت دستگاه", "Security and device access settings"),
             onClick = { onFeature("permissions") }
         )
         SettingsRow(
@@ -3815,11 +3854,6 @@ private fun SettingsScreen(
             title = tr(fa, "پشتیبانی", "Support"),
             description = SUPPORT_EMAIL,
             onClick = { onFeature("support") }
-        )
-        InfoBanner(
-            title = tr(fa, "نسخه در حال توسعه", "Development build"),
-            body = tr(fa, "این نسخه هنوز برای عرضه عمومی یا ادعای محافظت کامل آماده نیست.", "This build is not yet ready for public release or claims of complete protection."),
-            warning = true
         )
     }
 }

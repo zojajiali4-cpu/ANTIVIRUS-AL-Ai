@@ -141,8 +141,8 @@ object ThreatFeedRuntime {
 
         val connection = (url.openConnection() as HttpsURLConnection).apply {
             requestMethod = "GET"
-            connectTimeout = 15_000
-            readTimeout = 20_000
+            connectTimeout = 6_000
+            readTimeout = 6_000
             useCaches = false
             instanceFollowRedirects = false
             setRequestProperty("Accept", "text/plain")

@@ -405,22 +405,31 @@ class SignedThreatFeedStore(
 
     @Synchronized
     fun install(bytes: ByteArray): SignedThreatFeed {
-        val floor = readHighestVersion()
+        // Validate the signed payload before comparing its version. An exact repeat
+        // of the current snapshot is idempotent; a conflicting or older payload is not.
         val parsed = SignedThreatFeedParser.parse(
             bytes = bytes,
             verifier = verifier,
             nowEpochSeconds = clock(),
-            minimumVersionExclusive = floor
+            minimumVersionExclusive = 0L
         )
+        val floor = readHighestVersion()
+        if (parsed.version <= floor) {
+            val isExactCurrentSnapshot = parsed.version == floor &&
+                feedFile.isFile &&
+                runCatching { feedFile.readBytes().contentEquals(bytes) }.getOrDefault(false)
+            if (isExactCurrentSnapshot) return parsed
+            fail(FeedValidationCode.VERSION_ROLLBACK, "Feed version rollback or conflicting payload.")
+        }
 
         try {
             if (!directory.exists() && !directory.mkdirs()) {
                 throw IllegalStateException("Could not create the threat-feed directory.")
             }
-            // Advance the rollback floor first. A crash can temporarily disable the old feed,
-            // but can never make an older feed acceptable again.
-            writeAtomically(versionFile, "${parsed.version}\n".toByteArray(StandardCharsets.US_ASCII))
+            // Persist the feed first, then advance the rollback marker. If the
+            // process stops between these atomic writes, loadCurrent() repairs it.
             writeAtomically(feedFile, bytes)
+            writeAtomically(versionFile, "${parsed.version}\n".toByteArray(StandardCharsets.US_ASCII))
         } catch (error: Exception) {
             throw FeedValidationException(
                 FeedValidationCode.STORAGE_FAILURE,
@@ -435,20 +444,37 @@ class SignedThreatFeedStore(
     fun loadCurrent(): SignedThreatFeed? {
         if (!feedFile.isFile) return null
         val floor = readHighestVersion()
-        return SignedThreatFeedParser.parse(
-            bytes = try {
-                feedFile.readBytes()
-            } catch (error: Exception) {
-                throw FeedValidationException(
-                    FeedValidationCode.STORAGE_FAILURE,
-                    "The stored threat feed could not be read.",
-                    error
-                )
-            },
+        val bytes = try {
+            feedFile.readBytes()
+        } catch (error: Exception) {
+            throw FeedValidationException(
+                FeedValidationCode.STORAGE_FAILURE,
+                "The stored threat feed could not be read.",
+                error
+            )
+        }
+        val parsed = SignedThreatFeedParser.parse(
+            bytes = bytes,
             verifier = verifier,
             nowEpochSeconds = clock(),
             minimumVersionExclusive = (floor - 1L).coerceAtLeast(0L)
         )
+        // Recover a lagging version marker left by an interrupted atomic install.
+        if (parsed.version > floor) {
+            try {
+                writeAtomically(
+                    versionFile,
+                    "${parsed.version}\n".toByteArray(StandardCharsets.US_ASCII)
+                )
+            } catch (error: Exception) {
+                throw FeedValidationException(
+                    FeedValidationCode.STORAGE_FAILURE,
+                    "The verified feed is readable but its rollback marker could not be repaired.",
+                    error
+                )
+            }
+        }
+        return parsed
     }
 
     fun lookup(sha256: String): ThreatIndicator? {

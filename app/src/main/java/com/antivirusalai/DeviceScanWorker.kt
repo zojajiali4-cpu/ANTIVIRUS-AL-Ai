@@ -13,6 +13,8 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.antivirusalai.engine.DeviceScanEngine
 import com.antivirusalai.engine.ScanReportStore
+import com.antivirusalai.intel.ThreatFeedRuntime
+import kotlinx.coroutines.withTimeoutOrNull
 
 class DeviceScanWorker(appContext: Context, parameters: WorkerParameters) : CoroutineWorker(appContext, parameters) {
     override suspend fun doWork(): Result {
@@ -27,6 +29,47 @@ class DeviceScanWorker(appContext: Context, parameters: WorkerParameters) : Coro
                 KEY_TOTAL to 0
             ))
             setForeground(createForegroundInfo(0, 0))
+            setProgress(workDataOf(
+                KEY_DEEP to deep,
+                KEY_STARTED_AT_MS to startedAt,
+                KEY_CURRENT to 0,
+                KEY_TOTAL to 0,
+                KEY_CURRENT_NAME to "Refreshing signed online threat intelligence…"
+            ))
+
+            // Refresh the authenticated hash feed immediately before capturing the
+            // scan's immutable batch snapshot. If the device is offline or the
+            // publisher is unavailable, continue with the last accepted snapshot;
+            // the scanner never treats a missing/expired feed as a clean verdict.
+            var onlineRefreshError: String? = null
+            try {
+                val refreshed = withTimeoutOrNull(12_000L) {
+                    ThreatFeedRuntime.refresh(applicationContext)
+                }
+                if (refreshed == null) onlineRefreshError = "SCAN_FEED_REFRESH_TIMEOUT"
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                onlineRefreshError = error.message ?: error.javaClass.simpleName
+            }
+            applicationContext.getSharedPreferences("threat-feed-status", Context.MODE_PRIVATE)
+                .edit()
+                .putLong("last_scan_refresh_attempted_at", System.currentTimeMillis())
+                .putString("last_scan_refresh_error", onlineRefreshError)
+                .apply()
+
+            setProgress(workDataOf(
+                KEY_DEEP to deep,
+                KEY_STARTED_AT_MS to startedAt,
+                KEY_CURRENT to 0,
+                KEY_TOTAL to 0,
+                KEY_CURRENT_NAME to if (onlineRefreshError == null) {
+                    "Live signed hash feed verified; starting local scan"
+                } else {
+                    "Online refresh unavailable; using the last authenticated feed"
+                }
+            ))
+
             val report = DeviceScanEngine.scanDevice(applicationContext, deep) { current, total, name ->
                 val elapsed = (System.currentTimeMillis() - startedAt).coerceAtLeast(0L)
                 setProgress(workDataOf(
@@ -34,7 +77,7 @@ class DeviceScanWorker(appContext: Context, parameters: WorkerParameters) : Coro
                     KEY_STARTED_AT_MS to startedAt,
                     KEY_CURRENT to current,
                     KEY_TOTAL to total,
-                    KEY_CURRENT_NAME to "$current / $total • $name",
+                    KEY_CURRENT_NAME to name,
                     KEY_SCOPE_COMPLETE to false,
                     KEY_ELAPSED_MS to elapsed
                 ))
@@ -68,7 +111,7 @@ class DeviceScanWorker(appContext: Context, parameters: WorkerParameters) : Coro
         val notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle("ANTIVIRUS AL AI · Scan")
-            .setContentText(if (total > 0) "Checking accessible files · $current / $total" else "Preparing the device scan")
+            .setContentText(if (total > 0) "Checking accessible files" else "Preparing the device scan")
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setOngoing(true).setOnlyAlertOnce(true).setSilent(true)

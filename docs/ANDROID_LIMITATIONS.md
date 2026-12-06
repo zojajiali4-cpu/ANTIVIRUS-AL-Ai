@@ -6,16 +6,17 @@ The manifest requests `MANAGE_EXTERNAL_STORAGE` for broad shared-storage scannin
 
 ## What the current app can inspect
 
-- Readable shared-storage files Android exposes after the user grants the relevant access, within explicit scan limits: quick scan 350 files/1 GiB; deep scan 10,000 files/5 GiB; 200 MiB per file.
+- Readable shared-storage files Android exposes after the user grants the relevant access, within explicit scan limits: quick scan 1,500 files/512 MiB/1,200 directory visits; deep scan 100,000 files/25 GiB/20,000 directory visits. Per-file limits are enforced by the scanner policy.
 - APK archives that are readable from shared storage or exposed through package metadata.
 - Package metadata exposed by Android's PackageManager: declared permissions, components, target SDK, and signing-certificate information where available.
 - Per-app cache sizes from `StorageStatsManager.queryStatsForPackage`, after explicit in-app consent and the user enabling Android's Usage Access special access.
 
 ## Per-app cache cleanup
 
-- The cleaner lists installed packages, displays Android-reported cache sizes, supports search and multi-selection, and opens each selected package's Android App Info screen in sequence.
-- On that screen the user must choose Storage and tap **Clear cache**. The app cannot silently invoke that button or directly delete another app's private internal cache.
-- Cache statistics are read again after returning from Settings. The cleaner reports only a measured decrease and does not claim that opening App Info itself cleared anything.
+- The cleaner lists installed packages, displays Android-reported cache sizes, supports search and multi-selection, and can automate the selected-package Settings flow only after a separate in-app disclosure and the user enabling its Accessibility service in Android Settings.
+- The service is package-scoped to `com.android.settings` and `com.samsung.android.settings`. During a cleanup explicitly started by the user, it recognizes only the Storage section and the exact localized **Clear cache** control. It does not tap Clear data, Clear storage, Uninstall, permissions, or controls in other applications.
+- After each action, the cleaner re-reads `StorageStatsManager` cache statistics. It distinguishes a measured cache reduction from an unverified tap; a tap alone is never reported as confirmed deletion.
+- The user can stop a run or revoke the in-app consent and disable the Accessibility service in Android Settings. This narrow automation requires a prominent disclosure and affirmative consent, plus the required Google Play Accessibility API declaration and review before Play distribution.
 - The separate `StorageManager.ACTION_CLEAR_APP_CACHE` action requests system-managed cleanup of eligible external app caches; it does not offer per-app selection and does not clear private app data or the system cache partition.
 - **Clear data** must never be used for cache cleanup. Accounts, settings, app data and personal files remain untouched.
 
@@ -39,4 +40,6 @@ This does not silently uninstall applications. An ordinary app cannot remove sys
 
 ## Network and privacy
 
-The app downloads a public, publisher-signed hash feed over HTTPS. The scanning path does not send file contents or file hashes to the publisher. The publisher workflow queries hash/family metadata from its licensed source and signs the exact feed bytes outside the APK. Provider credentials and the ECDSA private signing key must be stored as GitHub Actions secrets, never in source code or client resources.
+The Android client downloads a publisher-signed SHA-256 hash feed over HTTPS from the Cloudflare API and verifies the ECDSA signature, key ID, expiry, version monotonicity and truncation state before accepting it. At the current deployment snapshot, the Cloudflare publisher is connected to one upstream source (TWEETFEED); this is a real live feed, but it is not yet a multi-provider malware database. URL/IP indicators in this feed are metadata only; the app does not perform device-wide DNS, VPN or packet inspection. The scanning path does not send file contents or file hashes to the publisher.
+
+The repository contains a separate multi-source publisher for MalwareBazaar, ThreatFox and URLhaus, but those sources require provider credentials and an explicit commercial-use approval under their terms. Do not enable them merely by setting a source label. The reviewed content-rule publisher also requires a private key and explicit owner attestations; the signed content-rule bundle is not considered active until the client downloads and verifies a published bundle. Provider credentials and the ECDSA private signing key must be stored as GitHub/Cloudflare secrets, never in source code or client resources.

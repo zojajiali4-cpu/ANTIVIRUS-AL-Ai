@@ -1,8 +1,16 @@
-# ANTIVIRUS AL AI
+# Antivirus al ai
 
 ## Support
 
 For support requests, bug reports, and product feedback, contact **Zojajiali4@gmail.com**. The Android Settings → Support screen opens the device's email app when available.
+
+## CafeBazaar release preparation
+
+- Public privacy policy (Persian and English): https://antivirus-al-ai-privacy.zojajiali4.workers.dev/
+- Release checklist and signing setup: [docs/CAFEBAZAAR_RELEASE_CHECKLIST.md](docs/CAFEBAZAAR_RELEASE_CHECKLIST.md)
+- The privacy policy is also linked from the app's Settings screen.
+- The signed release workflow does not upload packages to CafeBazaar or publish automatically. The publisher must review and upload the signed package through the developer dashboard.
+- Enter sensitive Android permission declarations and Accessibility cleanup details accurately wherever CafeBazaar requests them in its submission or reviewer forms; keep long technical explanations out of the promotional store copy. A physical Samsung One UI test remains required before public distribution.
 
 Privacy-first Android security scanner. Current Android milestone: **0.3.0 (versionCode 3)**. The app includes a bilingual Persian/English dashboard, automatic quick/deep shared-storage scanning, a bounded local scan pipeline, an authenticated threat-feed client, and an encrypted quarantine vault.
 
@@ -19,18 +27,19 @@ Privacy-first Android security scanner. Current Android milestone: **0.3.0 (vers
 - AES-GCM private quarantine vault with verified-copy creation, listing, restore, and removal APIs. Source-removal action is restricted to malware/PUA/suspicious verdicts, requires explicit user confirmation and a verified copy, and can still be refused by Android or the document provider. A full quarantine-management screen remains outstanding.
 - File contents and file hashes are not uploaded by the scanning path. The app downloads only public signed hash-intelligence and content-rule metadata bundles.
 
-## Live threat-feed activation
+## Live threat-feed status (verified 2026-12-06)
 
-The Android client and publisher workflow are prepared, but a live database is **not active until the repository owner configures** these GitHub Actions secrets:
+The deployed Android client downloads a signed feed from:
 
-- `MALWAREBAZAAR_AUTH_KEY` — required MalwareBazaar API credential.
-- `THREATFOX_AUTH_KEY` — optional ThreatFox API credential; when configured, the publisher includes SHA-256 metadata for malware samples linked to recent ThreatFox IOCs.
-- `ALAI_FEED_SIGNING_KEY_PEM` — matching ECDSA P-256 private key; never commit it or place it in the app.
-- `ALAI_ABUSECH_COMMERCIAL_USE_APPROVED` — set to `true` only after the owner has confirmed that the selected provider plan and terms allow this commercial use.
+`https://antivirus-al-ai-api.zojajiali4.workers.dev/v1/threat-feed/latest`
 
-The publisher queries hash/family metadata only; it does not download malware samples. MalwareBazaar documents that its community API is free under fair-use principles, while company or for-profit use may require the enhanced commercial API. The approval flag is only an owner attestation; it is not provider approval or legal advice. Do not activate the workflow until the applicable plan/terms have been confirmed.
+The latest D1 snapshot inspected on 2026-12-06 is signed with key ID `alai-release-2026b`, has 106 SHA-256 indicators attributed to the single active upstream source `TWEETFEED`, and reports `feed_truncated=0`. The feed is live and signed, but it is **not yet a multi-provider malware database**. The D1 `hash_reputation` and `url_reputation` enrichment tables were empty at the time of this check.
 
-The private signing key corresponding to the app-pinned public key is a separate secret. If it is lost or compromised, a reviewed app update and key-rotation procedure are required.
+The app verifies the feed signature, pinned key ID, expiry, version monotonicity and strict format before accepting it. It keeps an already accepted feed if a network refresh fails. An exact repeat of the same signed snapshot is treated as an idempotent no-change update; conflicting or older versions remain rejected.
+
+The publisher source code contains adapters for MalwareBazaar, ThreatFox, URLhaus and Feodo Tracker, but their use requires provider credentials and an owner-reviewed decision about the applicable service terms and commercial permissions. Do not advertise these sources as active until they actually appear in the signed feed's source counts. Private signing keys and provider credentials must remain in GitHub/Cloudflare secrets, never in the app or repository.
+
+The signed production content-rule bundle is not yet confirmed as active on devices. The ML inference model is not configured with a packaged, independently validated model. Network IOC metadata is parsed separately; the Android app does not currently inspect device-wide DNS, VPN, socket or packet traffic.
 
 ## Threat-intelligence source roles
 
@@ -51,8 +60,10 @@ Android uses SHA-256 entries for local file reputation. It parses network IOCs s
 - Deep device scan and user-selected folder scan: up to 100,000 files / 25 GiB.
 - Maximum individual file size: 200 MiB.
 - Android-protected private app locations remain inaccessible and excluded.
-- The local hash database currently contains only a benign development fixture, not production malware hashes. The C++ matcher currently has only a harmless self-test rule until a signed production content-rule bundle is published. APK/DEX/ELF/ZIP structural checks and bounded nested-archive inspection are implemented, but are not a substitute for an independently validated malware signature corpus.
-- As of 2026-11-28, the `security-feed` branch and published `threat-feed/latest.alfeed` do not exist yet. Until a signed feed is published and installed, the app must show threat intelligence as unavailable.
+- The client does not bundle an independently validated production malware-hash corpus. It downloads an authenticated online SHA-256 feed; the inspected 2026-12-06 snapshot contained 106 indicators from TWEETFEED only, not a broad corpus.
+- The C++ matcher currently has only the harmless built-in self-test rule. A reviewed FallSpy-derived rule seed exists at `threat-intel/content-rules-reviewed.csv`, but it is not active on devices until a production `latest.alrules` bundle is signed, published and accepted by the client.
+- APK/DEX/ELF/ZIP structural checks and bounded nested-archive inspection are implemented, but are not a substitute for an independently validated malware signature corpus.
+- ML feature extraction exists, but model inference remains NOT_CONFIGURED until an appropriately licensed and independently validated model artifact is packaged.
 
 See [Scanning coverage and known limitations](docs/SCANNING_COVERAGE.md) for the exact boundaries and release gates. These limits do not make the app a full or independently validated antivirus product.
 
@@ -60,23 +71,23 @@ See [Scanning coverage and known limitations](docs/SCANNING_COVERAGE.md) for the
 
 A clean result means only that no currently loaded feed hash or configured static signal matched. It is **not** a guarantee that a file is safe. Hash matching misses unknown, modified, packed, or polymorphic files. The app does not inspect other apps' private data or live process memory, does not replace Google Play Protect, and does not currently provide real-time protection for every app or network connection.
 
-The manifest requests `MANAGE_EXTERNAL_STORAGE` and `QUERY_ALL_PACKAGES` for shared-storage and installed-app security scans. Installed-app inventory is denied by default and is read only after separate, revocable in-app consent; without consent, both device scans and the real-time package-install monitor skip installed-app inventory. Shared-storage access is checked independently using the Android special setting on Android 11+ or the legacy storage permission on earlier versions. These sensitive permissions still require the appropriate Google Play declarations and review; in-app consent does not replace Play approval. Android continues to restrict other apps' private storage and protected directories such as `Android/data` and `Android/obb`.
+The manifest requests `MANAGE_EXTERNAL_STORAGE` and `QUERY_ALL_PACKAGES` for shared-storage and installed-app security scans, plus `PACKAGE_USAGE_STATS` for Android-reported cache sizes and an AccessibilityService restricted to selected-app cache cleanup in Android Settings. Installed-app inventory and the cleanup workflow require separate, revocable in-app consent; special Android access must also be enabled by the user in Settings. These sensitive permissions must be accurately described in the CafeBazaar submission and review notes. CafeBazaar's official developer channel states that updates adding sensitive permissions are subject to review before automatic publication; confirm the current declaration requirements with CafeBazaar. For Google Play distribution, separate Play declarations and review also apply. Android continues to restrict other apps' private storage and protected directories such as `Android/data` and `Android/obb`.
 
 Quarantine can remove an accessible source file only when Android/the provider permits deletion. It cannot silently uninstall installed packages, remove system apps, or guarantee physical secure erasure on flash storage.
 
 ## Validation status
 
-Automated unit tests cover the signed-feed parser, signature tampering/replay/expiry rejection, EICAR stream matching, and selected static heuristics. Emulator instrumentation covers launch/artwork and AES-GCM quarantine integrity, restore, and deletion; the current API 33/35 run must pass before this revision is treated as validated. No independent AV-TEST/AV-Comparatives-style malware detection report has been completed; no detection-rate or false-positive-rate claim is made.
+Automated unit tests cover the signed-feed parser, signature tampering/replay/expiry rejection, idempotent feed installation, recovery of the monotonic version marker, EICAR stream matching, and selected static heuristics. GitHub Actions run #723 for commit `17d79403d3b3275ddeb3b4c6eb7c669bfccdbd81` completed successfully on 2026-12-06: APK assembly/signature verification, native C++ tests, source-merging tests, unit tests, Android lint, and emulator startup/instrumentation on API 33, 35, and 36 all passed. This CI result does not replace a physical Samsung One UI test of the selected-app cache accessibility flow. No independent AV-TEST/AV-Comparatives-style malware detection report has been completed; no detection-rate or false-positive-rate claim is made.
 
 See `docs/DETECTION_VALIDATION.md`, `docs/THREAT_INTEL_OPERATIONS.md`, and `docs/ANDROID_LIMITATIONS.md`.
 
 ## Build
 
-The Android package version is `0.3.0` (`versionCode=3`). GitHub Actions publishes `ANTIVIRUS-AL-AI-v0.3.0-debug.apk` with source commit, workflow run ID, and SHA-256 metadata. Debug APKs are for testing only and are not production-signed release packages. CI runs unit tests, Android lint, APK assembly, and emulator instrumentation tests.
+The Android package version is `0.3.0` (`versionCode=3`). The normal CI pipeline produces a debug APK and an **unsigned AAB preflight** only; neither is suitable for the public store. For CafeBazaar release preparation see [`docs/CAFEBAZAAR_RELEASE_CHECKLIST.md`](docs/CAFEBAZAAR_RELEASE_CHECKLIST.md). The manual workflow `.github/workflows/cafebazaar-release.yml` builds and verifies a release-signed APK and AAB only after the four `ALAI_RELEASE_*` GitHub Actions secrets are configured and the workflow is manually confirmed. It does not publish to CafeBazaar automatically. Existing installations must be updated with the same signing key as the previously published application.
 
 
 ## Reviewed Android content-rule seed
 
 This implementation branch now includes a reviewed, grouped Android indicator rule adapted from WithSecure Labs' `WITHSECURELABS_Fallspy` rule in the `WithSecureLabs/iocs` repository (pinned commit `1a8384468dd292c6d2c5114c32e42dc0da1f5ae1`, BSD 2-Clause). The source rule requires **4 of 10** string indicators. ANTIVIRUS AL AI preserves that grouping, classifies the adaptation as **SUSPICIOUS** rather than confirmed malware, and records source and licence metadata. The current matcher does not implement YARA's `fullword` modifier, so the adaptation is deliberately conservative and is not equivalent to running the original YARA rule.
 
-The CSV and publisher workflow are included in this branch. They do not activate signatures by themselves: publishing still requires the matching `ALAI_FEED_SIGNING_KEY_PEM` GitHub Secret and the two owner attestation secrets `ALAI_CONTENT_RULES_REVIEWED=true` and `ALAI_CONTENT_RULES_COMMERCIAL_USE_APPROVED=true`. The publishing workflow runs only from `main` and writes the signed bundle to `security-feed/content-rules/latest.alrules`. Until that signed bundle has been published and fetched by a device, only the built-in harmless self-test marker remains active.
+The reviewed CSV source is `threat-intel/content-rules-reviewed.csv`; the publishing workflow runs only from `main` and writes the signed bundle to `security-feed/content-rules/latest.alrules`. It does not activate signatures by itself. Publishing requires the matching `ALAI_FEED_SIGNING_KEY_PEM` GitHub Secret and the owner attestation secrets `ALAI_CONTENT_RULES_REVIEWED=true` and `ALAI_CONTENT_RULES_COMMERCIAL_USE_APPROVED=true`. The Android client fetches the published file from the `security-feed` branch. Until that signed bundle has been published and accepted by a device, only the built-in harmless self-test marker remains active.
