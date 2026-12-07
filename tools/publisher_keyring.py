@@ -37,7 +37,7 @@ def read_android_trusted_publisher_keys(source_path: Path | None = None) -> dict
             body,
         )
         public_match = re.search(
-            rf"(?:private\s+)?const\s+val\s+{public_name}\s*=\s*\"([^\"]+)\"",
+            rf"(?:private\s+)?const\s+val\s+{public_name}\s*=\s*(?:\n\s*)?\"([^\"]+)\"",
             body,
         )
         if not id_match and not public_match:
