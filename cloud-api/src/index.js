@@ -109,7 +109,9 @@ function derEcdsaToRaw(der){
 }
 
 async function verifyPublishedFeed(payloadText,env,now){
- if(typeof env.FEED_PUBLIC_KEY_B64!=="string"||typeof env.FEED_KEY_ID!=="string"||!KEY_ID.test(env.FEED_KEY_ID)){
+ const hasConfiguredKeyring = typeof env.FEED_TRUSTED_KEYS_JSON === "string" && env.FEED_TRUSTED_KEYS_JSON.trim().length > 0;
+ const hasLegacyActivePair = typeof env.FEED_PUBLIC_KEY_B64 === "string" && typeof env.FEED_KEY_ID === "string" && KEY_ID.test(env.FEED_KEY_ID);
+ if(!hasConfiguredKeyring&&!hasLegacyActivePair){
    throw Error("FEED_VERIFICATION_NOT_CONFIGURED");
  }
  if(typeof payloadText!=="string"||!payloadText.length||new TextEncoder().encode(payloadText).byteLength>MAX_FEED_BYTES) throw Error("INVALID_FEED_SIZE");
