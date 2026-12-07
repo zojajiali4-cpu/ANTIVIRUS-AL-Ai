@@ -59,8 +59,27 @@ class BazaarBillingManagerTest {
         assertNull(result)
     }
 
-    @Test fun allowsCheckoutOnlyForConfirmedTwelveDayTrial() {
+    @Test fun recognizesTrialOnlyWhenBazaarConfirmsExactlyTwelveDays() {
         assertTrue(hasConfirmedTwelveDayTrial(true, true, 12))
+    }
+
+    @Test fun allowsPaidCheckoutWhenNoTwelveDayTrialIsAvailable() {
+        assertTrue(canStartBazaarPlan(
+            planReady = true,
+            hasOffer = true,
+            alreadyEntitled = false,
+            loading = false
+        ))
+    }
+
+    @Test fun refusesCheckoutWhenThePlanOrOfferIsUnavailable() {
+        assertFalse(canStartBazaarPlan(false, true, false, false))
+        assertFalse(canStartBazaarPlan(true, false, false, false))
+    }
+
+    @Test fun refusesDuplicateOrConcurrentCheckout() {
+        assertFalse(canStartBazaarPlan(true, true, true, false))
+        assertFalse(canStartBazaarPlan(true, true, false, true))
     }
 
     @Test fun rejectsTrialWhenEligibilityHasNotBeenChecked() {

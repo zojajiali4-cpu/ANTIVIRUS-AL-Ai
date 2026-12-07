@@ -774,6 +774,26 @@ test("Cafe Bazaar subscription verification checks exact SKU and expiry, stores 
   assert.match(insert.params[0], /^[a-f0-9]{64}$/);
 });
 
+test("Cafe Bazaar marks a verified 12-day subscription period as an active trial", async () => {
+  const startedAt = Date.now() - 60_000;
+  const trialExpiry = startedAt + 12 * 24 * 60 * 60 * 1000;
+  const fixture = bazaarSubscriptionFixture({
+    initiationTimestampMsec: startedAt,
+    validUntilTimestampMsec: trialExpiry
+  });
+  await withBazaarApi(fixture, async () => {
+    const response = await worker.fetch(request("/v1/bazaar/subscription/verify", {
+      productId: "alai_plus_monthly",
+      purchaseToken: "bazaar-trial-purchase-token-123456789"
+    }), bazaarBillingEnvironment());
+    assert.equal(response.status, 200);
+    const result = await json(response);
+    assert.equal(result.entitled, true);
+    assert.equal(result.isTrial, true);
+    assert.equal(result.expiresAtEpochMillis, trialExpiry);
+  });
+});
+
 test("Cafe Bazaar quarterly subscription is verified only for its configured SKU", async () => {
   const db = makeD1(), env = bazaarBillingEnvironment(db);
   const purchaseToken = "bazaar-quarterly-purchase-token-123456";
