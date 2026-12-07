@@ -2105,13 +2105,9 @@ private fun HomeSafetyStatusCard(
     val hasMissingThreatFeed = report != null && !threatFeedReady
     // Reserve red for an exact known-malware reputation match.
     // Permission/metadata heuristics and PUA are review signals, not proof of infection.
-    val hasConfirmedMalware = report?.items?.any {
-        it.result.verdict == ScanVerdict.KNOWN_MALWARE
-    } == true
-    val hasReviewFindings = report?.items?.any {
-        it.result.verdict == ScanVerdict.POTENTIALLY_UNWANTED ||
-            it.result.verdict == ScanVerdict.SUSPICIOUS
-    } == true
+    // Use aggregate counters, not the bounded 60-item preview, for dashboard status.
+    val hasConfirmedMalware = (report?.knownMalwareCount ?: 0) > 0
+    val hasReviewFindings = (report?.suspiciousCount ?: 0) > 0
     val hasUnknown = (report?.unclassifiedCount ?: 0) > 0
     // Unsupported formats and uncertain verdicts require review; neither is a clean verdict.
     val hasIncompleteResults = hasUnknown ||
@@ -2179,8 +2175,8 @@ private fun HomeSafetyStatusCard(
                         report == null -> tr(fa, "برای بررسی فایل‌های قابل‌دسترسی اسکن را شروع کن", "Start a scan to inspect accessible files")
                         else -> tr(
                             fa,
-                            "${report.scannedCount} مورد بررسی • ${report.suspiciousCount} مشکوک • ${if (report.unclassifiedCount > 0) "نیازمند بازبینی" else if (report.skippedFiles > 0) "برخی فایل‌ها بررسی نشد" else "محدوده بررسی‌شده"}",
-                            "${report.scannedCount} scanned • ${report.suspiciousCount} suspicious • ${if (report.unclassifiedCount > 0) "review needed" else if (report.skippedFiles > 0) "some files not analyzed" else "scope checked"}"
+                            "فهرست‌شده ${report.discoveredFiles} • تحلیل‌شده ${report.scannedCount} • تهدید/مشکوک واقعی ${report.suspiciousCount}",
+                            "${report.discoveredFiles} listed • ${report.scannedCount} analyzed • ${report.suspiciousCount} actual threat/review findings"
                         )
                     },
                     color = TextSecondary,
