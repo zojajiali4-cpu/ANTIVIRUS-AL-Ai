@@ -121,7 +121,9 @@ async function verifyPublishedFeed(payloadText,env,now){
  const header=lines;
  if(!["ALAI-THREAT-FEED/1","ALAI-THREAT-FEED/2"].includes(header[0])) throw Error("INVALID_FEED_FORMAT");
  const keyId=header[1]?.startsWith("key_id=")?header[1].slice(7):"";
- if(!KEY_ID.test(keyId)||keyId!==env.FEED_KEY_ID) throw Error("UNTRUSTED_FEED_KEY");
+ const publicKeyB64 = keyId === env.FEED_KEY_ID ? env.FEED_PUBLIC_KEY_B64 :
+   keyId === env.FEED_LEGACY_KEY_ID ? env.FEED_LEGACY_PUBLIC_KEY_B64 : null;
+ if(!KEY_ID.test(keyId)||typeof publicKeyB64!=="string"||!publicKeyB64.length) throw Error("UNTRUSTED_FEED_KEY");
  const parsePositive=(line,prefix)=>{
    if(typeof line!=="string"||!line.startsWith(prefix)) throw Error("INVALID_FEED_FORMAT");
    const raw=line.slice(prefix.length);
@@ -134,7 +136,7 @@ async function verifyPublishedFeed(payloadText,env,now){
  if(issued>now+300||expires<=now||expires<=issued||expires-issued>MAX_FEED_LIFETIME_SECONDS) throw Error("INVALID_FEED_DATES");
  const signature=decodeBase64(signatureLine.slice(10));
  const signedPayload=new TextEncoder().encode(header.join("\n")+"\n");
- const spki=decodeBase64(env.FEED_PUBLIC_KEY_B64);
+ const spki=decodeBase64(publicKeyB64);
  let publicKey;
  try{publicKey=await crypto.subtle.importKey("spki",spki,{name:"ECDSA",namedCurve:"P-256"},false,["verify"]);}
  catch{throw Error("FEED_PUBLIC_KEY_INVALID");}
@@ -832,7 +834,7 @@ export default { async fetch(req,env){
         Math.floor(verified.expiryMillis/1000),verified.autoRenewing?1:0,nowMillis,nowMillis).run();
       const cloudAccessToken=verified.entitled?await issuePlusAccessToken(env,verified,nowSeconds):null;
       return out({ok:true,entitled:verified.entitled,subscriptionState:verified.state,
-        productId:verified.productId,basePlanId:verified.basePlanId,isTrial:false,
+        productId:verified.productId,basePlanId:verified.basePlanId,isTrial:verified.isTrial,
         expiresAtEpochMillis:verified.expiryMillis,autoRenewing:verified.autoRenewing,cloudAccessToken});
     } catch(error) {
       const code=error?.message||"";
