@@ -54,9 +54,13 @@ class PublisherKeyringTests(unittest.TestCase):
             match_private_key_to_android(self.unknown, self.source)
 
     def test_repository_has_valid_active_and_legacy_anchors(self):
+        root = Path(__file__).resolve().parents[1]
         keys = read_android_trusted_publisher_keys()
         self.assertIn("alai-release-2026b", keys)
         self.assertIn("alai-release-2026", keys)
+        wrangler = (root / "cloud-api/wrangler.toml").read_text(encoding="utf-8")
+        self.assertIn('FEED_LEGACY_KEY_ID = "alai-release-2026"', wrangler)
+        self.assertIn(f'FEED_LEGACY_PUBLIC_KEY_B64 = "{keys["alai-release-2026"]}"', wrangler)
 
 
 if __name__ == "__main__":
