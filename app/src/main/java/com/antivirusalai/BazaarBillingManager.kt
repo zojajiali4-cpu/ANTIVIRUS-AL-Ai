@@ -105,7 +105,7 @@ class BazaarBillingManager(
             if (closed) return@launch
             if (readiness == null || !readiness.checkoutReady) {
                 publish(state.copy(loading = false, checkoutReady = false, activeBasePlans = emptySet(),
-                    message = "خرید اشتراک هنوز در سرور آماده نیست؛ تا تأیید دورهٔ آزمایشی یا اشتراک فعال، دسترسی برنامه قفل می‌ماند."))
+                    message = "اتصال خرید و اعتبارسنجی بازار هنوز در سرور آماده نیست. پس از تکمیل اتصال، قیمت و شرایط واقعی طرح‌ها دریافت می‌شود؛ دسترسی PLUS پیش از تأیید سرور فعال نمی‌شود."))
             } else {
                 payment.getSubscriptionSkuDetails(products.keys.toList()) {
                     getSkuDetailsSucceed { details ->
@@ -138,7 +138,7 @@ class BazaarBillingManager(
                     trialEligible = false,
                     trialPeriodDays = 0,
                     trialEligibilityChecked = false,
-                    message = "بررسی شرایط دورهٔ آزمایشی در کافه‌بازار ناموفق بود. برای جلوگیری از خرید با شرایط نامشخص، دوباره تلاش کن."
+                    message = "بررسی پیشنهاد رایگان از کافه‌بازار ناموفق بود؛ پیشنهاد آزمایشی نمایش داده نمی‌شود. اگر طرح و قیمت بازار آماده باشند، خرید عادی همچنان امکان‌پذیر است."
                 ))
             }
         }
