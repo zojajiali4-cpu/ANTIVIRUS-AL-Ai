@@ -46,9 +46,20 @@ class MainActivityLaunchTest {
     fun refreshedGuardianArtworkAssetDecodesToBitmap() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
-                val encoded = activity.assets.open("guardian_robot.webp.base64")
-                    .bufferedReader(Charsets.US_ASCII)
-                    .use { it.readText().trim() }
+                val assetParts = listOf(
+                    "guardian_robot_00.part",
+                    "guardian_robot_01.part",
+                    "guardian_robot_02.part",
+                    "guardian_robot_03.part",
+                    "guardian_robot_04a.part",
+                    "guardian_robot_04b.part",
+                    "guardian_robot_05.part"
+                )
+                val encoded = assetParts.joinToString(separator = "") { assetName ->
+                    activity.assets.open(assetName)
+                        .bufferedReader(Charsets.US_ASCII)
+                        .use { it.readText().trim() }
+                }
                 val bytes = Base64.decode(encoded, Base64.DEFAULT)
                 val bitmap = requireNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size)) {
                     "Refreshed AL AI guardian asset did not decode to a Bitmap on Android"
