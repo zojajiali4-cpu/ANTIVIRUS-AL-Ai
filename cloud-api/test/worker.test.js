@@ -204,8 +204,9 @@ test("admin feed publishing rejects missing authentication", async () => {
 
 test("admin feed publishing requires a configured verification key", async () => {
   const env = feedEnvironment();
+  delete env.FEED_TRUSTED_KEYS_JSON;
   delete env.FEED_PUBLIC_KEY_B64;
-  const response = await worker.fetch(request("/v1/admin/feed", { payload: signedFeed() }, { authorization: "Bearer test-admin-token" }), env);
+  const response = await worker.fetch(request("/v1/admin/feed", { payload: signedFeed(), { authorization: "Bearer test-admin-token" }), env);
   assert.equal(response.status, 503);
   assert.equal((await json(response)).error, "FEED_VERIFICATION_NOT_CONFIGURED");
 });
