@@ -36,6 +36,13 @@ internal fun hasConfirmedTwelveDayTrial(
     trialPeriodDays: Int
 ): Boolean = eligibilityChecked && trialEligible && trialPeriodDays == 12
 
+internal fun canStartBazaarPlan(
+    planReady: Boolean,
+    hasOffer: Boolean,
+    alreadyEntitled: Boolean,
+    loading: Boolean
+): Boolean = planReady && hasOffer && !alreadyEntitled && !loading
+
 data class BazaarPlanOffer(val productId: String, val title: String, val description: String, val formattedPrice: String)
 data class BazaarBillingUiState(
     val connected: Boolean = false, val loading: Boolean = false,
@@ -141,20 +148,9 @@ class BazaarBillingManager(
         if (closed) return
         if (connection?.getState() != ConnectionState.Connected) { publish(state.copy(message = "ابتدا اتصال کافه‌بازار را برقرار کن.")); connect(); return }
         val plan = products[productId]
-        if (!hasConfirmedTwelveDayTrial(
-                state.trialEligibilityChecked,
-                state.trialEligible,
-                state.trialPeriodDays
-            )) {
-            publish(state.copy(
-                loading = false,
-                message = "خرید متوقف شد؛ کافه‌بازار دورهٔ آزمایشی دقیقاً ۱۲روزه را برای این حساب تأیید نکرده است."
-            ))
-            return
-        }
-        if (plan == null || !state.checkoutReady ||
-            plan !in state.activeBasePlans || state.offers.none { it.productId == productId } ||
-            state.entitled || state.loading) {
+        val planReady = plan != null && state.checkoutReady && plan in state.activeBasePlans
+        val hasOffer = state.offers.any { it.productId == productId }
+        if (!canStartBazaarPlan(planReady, hasOffer, state.entitled, state.loading)) {
             publish(state.copy(message = "این طرح هنوز برای خرید تأیید و آماده نشده است.")); return
         }
         publish(state.copy(loading = true, message = null, cloudAccessToken = null))
