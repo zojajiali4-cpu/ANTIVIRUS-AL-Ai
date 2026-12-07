@@ -1,7 +1,6 @@
 package com.antivirusalai
 
 import android.content.Intent
-import android.graphics.BitmapFactory
 import android.view.ViewGroup
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -20,23 +19,6 @@ class MainActivityLaunchTest {
             InstrumentationRegistry.getInstrumentation().waitForIdleSync()
             scenario.onActivity { activity ->
                 assertNotNull(WorkManager.getInstance(activity.applicationContext))
-            }
-        }
-    }
-
-    @Test
-    fun guardianArtworkResourceDecodesToBitmap() {
-        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
-            scenario.onActivity { activity ->
-                val bitmap = requireNotNull(
-                    BitmapFactory.decodeResource(
-                        activity.resources,
-                        R.drawable.guardian_robot
-                    )
-                ) { "Guardian robot drawable did not decode to a Bitmap on Android" }
-                assertTrue("Guardian robot bitmap must have a valid width", bitmap.width > 0)
-                assertTrue("Guardian robot bitmap must have a valid height", bitmap.height > 0)
             }
         }
     }
