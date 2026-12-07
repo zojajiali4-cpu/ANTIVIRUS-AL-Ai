@@ -10,8 +10,11 @@ const RATE_SALT = "a9".repeat(32);
 const PLUS_ENTITLEMENT_HMAC_SECRET = "unit-test-plus-entitlement-secret-32-bytes-min";
 const CLIENT_IP = "203.0.113.17";
 const KEY_ID = "test-publisher-2026";
+const LEGACY_KEY_ID = "test-publisher-legacy-2026";
 const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+const { privateKey: legacyPrivateKey, publicKey: legacyPublicKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
 const FEED_PUBLIC_KEY_B64 = publicKey.export({ format: "der", type: "spki" }).toString("base64");
+const LEGACY_FEED_PUBLIC_KEY_B64 = legacyPublicKey.export({ format: "der", type: "spki" }).toString("base64");
 
 function makeD1({ fail = false } = {}) {
   const counters = new Map();
@@ -116,12 +119,18 @@ function signedFeed({ version = 7, issued = Math.floor(Date.now() / 1000) - 60, 
   const signer = createSign("SHA256");
   signer.update(payload);
   signer.end();
-  const signature = signer.sign(privateKey).toString("base64");
+  const signingKey = keyId === LEGACY_KEY_ID ? legacyPrivateKey : privateKey;
+  const signature = signer.sign(signingKey).toString("base64");
   return payload + `signature=${signature}\n`;
 }
 
 function feedEnvironment(db = makeD1()) {
-  return { DB: db, RATE_SALT, ADMIN_API_KEY: "test-admin-token", FEED_KEY_ID: KEY_ID, FEED_PUBLIC_KEY_B64 };
+  return {
+    DB: db, RATE_SALT, ADMIN_API_KEY: "test-admin-token",
+    FEED_KEY_ID: KEY_ID, FEED_PUBLIC_KEY_B64,
+    FEED_LEGACY_KEY_ID: LEGACY_KEY_ID,
+    FEED_LEGACY_PUBLIC_KEY_B64: LEGACY_FEED_PUBLIC_KEY_B64
+  };
 }
 
 test("health remains available without D1 or a rate-limit key", async () => {
@@ -209,6 +218,29 @@ test("admin feed publishing accepts a valid ECDSA P-256 signature and serves the
   const latest = await worker.fetch(request("/v1/threat-feed/latest"), env);
   assert.equal(latest.status, 200);
   assert.equal(await latest.text(), payload);
+});
+
+test("admin feed publishing accepts the retained legacy ECDSA key", async () => {
+  const env = feedEnvironment();
+  const payload = signedFeed({ version: 8, keyId: LEGACY_KEY_ID });
+  const response = await worker.fetch(
+    request("/v1/admin/feed", { payload }, { authorization: "Bearer test-admin-token" }),
+    env
+  );
+  assert.equal(response.status, 200);
+  assert.deepEqual(await json(response), { ok: true, version: 8, signatureVerified: true });
+});
+
+test("admin feed publishing rejects a legacy key ID when its public key is not configured", async () => {
+  const env = feedEnvironment();
+  delete env.FEED_LEGACY_PUBLIC_KEY_B64;
+  const payload = signedFeed({ version: 8, keyId: LEGACY_KEY_ID });
+  const response = await worker.fetch(
+    request("/v1/admin/feed", { payload }, { authorization: "Bearer test-admin-token" }),
+    env
+  );
+  assert.equal(response.status, 400);
+  assert.equal((await json(response)).error, "UNTRUSTED_FEED_KEY");
 });
 
 test("admin feed publishing rejects a tampered signature", async () => {
@@ -772,6 +804,20 @@ test("Cafe Bazaar subscription verification checks exact SKU and expiry, stores 
   assert.notEqual(insert.params[0], purchaseToken);
   assert.equal(insert.params.includes(purchaseToken), false);
   assert.match(insert.params[0], /^[a-f0-9]{64}$/);
+});
+
+test("Cafe Bazaar trial status is exposed only when the verified API reports a trial state", async () => {
+  const env = bazaarBillingEnvironment();
+  const purchaseToken = "bazaar-trial-purchase-token-123456";
+  const response = await withBazaarApi(bazaarSubscriptionFixture({ paymentState: 2 }), async () =>
+    await worker.fetch(request("/v1/bazaar/subscription/verify", {
+      productId: "alai_plus_monthly", purchaseToken
+    }), env)
+  );
+  assert.equal(response.status, 200);
+  const result = await json(response);
+  assert.equal(result.entitled, true);
+  assert.equal(result.isTrial, true);
 });
 
 test("Cafe Bazaar quarterly subscription is verified only for its configured SKU", async () => {
