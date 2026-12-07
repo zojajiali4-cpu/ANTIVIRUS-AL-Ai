@@ -3692,10 +3692,11 @@ private fun StoreScreen(
     val expiryText = billingState.expiresAtEpochMillis?.let {
         java.text.DateFormat.getDateInstance().format(java.util.Date(it))
     }
-    val exactTrialAvailable = billingState.checkoutReady && billingState.trialEligibilityChecked &&
-        billingState.trialEligible && billingState.trialPeriodDays == 12
-    val trialConfigurationValid = billingState.trialEligibilityChecked &&
-        (!billingState.trialEligible || billingState.trialPeriodDays == 12)
+    val exactTrialAvailable = billingState.checkoutReady && hasConfirmedTwelveDayTrial(
+        billingState.trialEligibilityChecked,
+        billingState.trialEligible,
+        billingState.trialPeriodDays
+    )
 
     Column(verticalArrangement = Arrangement.spacedBy(15.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -3718,6 +3719,8 @@ private fun StoreScreen(
                 exactTrialAvailable -> tr(fa, "۱۲ روز استفاده رایگان برای این حساب در دسترس است", "12 free days are available for this account")
                 billingState.trialEligible && billingState.trialPeriodDays > 0 ->
                     tr(fa, "مدت آزمایشی بازار با ۱۲ روز مطابقت ندارد", "Bazaar trial duration does not match 12 days")
+                billingState.trialEligibilityChecked && !billingState.trialEligible ->
+                    tr(fa, "دورهٔ آزمایشی ۱۲روزه برای این حساب در دسترس نیست", "The 12-day trial is unavailable for this account")
                 billingState.checkoutReady -> tr(fa, "سه طرح اشتراک آماده‌اند", "Three subscription plans are available")
                 else -> tr(fa, "فعال‌سازی خرید در حال تکمیل است", "Checkout setup is being completed")
             },
@@ -3753,8 +3756,7 @@ private fun StoreScreen(
                     "Cafe Bazaar checkout and verification are not ready. App features remain locked until a trial or paid subscription is verified by the server."
                 )
             },
-            warning = !billingState.trialEligibilityChecked ||
-                (billingState.trialEligible && billingState.trialPeriodDays > 0 && !exactTrialAvailable)
+            warning = !billingState.entitled && !exactTrialAvailable
         )
 
         BazaarPlanCard(
@@ -3762,7 +3764,7 @@ private fun StoreScreen(
             name = tr(fa, "PLUS ماهانه", "PLUS MONTHLY"),
             duration = tr(fa, "یک ماه", "1 month"),
             offer = monthly,
-            planReady = billingState.checkoutReady && trialConfigurationValid && "monthly" in billingState.activeBasePlans,
+            planReady = exactTrialAvailable && "monthly" in billingState.activeBasePlans,
             entitled = billingState.entitled,
             loading = billingState.loading,
             trialAvailable = exactTrialAvailable,
@@ -3773,7 +3775,7 @@ private fun StoreScreen(
             name = tr(fa, "PLUS سه‌ماهه", "PLUS 3 MONTHS"),
             duration = tr(fa, "سه ماه", "3 months"),
             offer = quarterly,
-            planReady = billingState.checkoutReady && trialConfigurationValid && "quarterly" in billingState.activeBasePlans,
+            planReady = exactTrialAvailable && "quarterly" in billingState.activeBasePlans,
             entitled = billingState.entitled,
             loading = billingState.loading,
             trialAvailable = exactTrialAvailable,
@@ -3784,7 +3786,7 @@ private fun StoreScreen(
             name = tr(fa, "PLUS سالانه", "PLUS ANNUAL"),
             duration = tr(fa, "یک سال", "1 year"),
             offer = annual,
-            planReady = billingState.checkoutReady && trialConfigurationValid && "annual" in billingState.activeBasePlans,
+            planReady = exactTrialAvailable && "annual" in billingState.activeBasePlans,
             entitled = billingState.entitled,
             loading = billingState.loading,
             trialAvailable = exactTrialAvailable,
@@ -3856,8 +3858,9 @@ private fun BazaarPlanCard(
                     Text(duration, color = TextSecondary, fontSize = 11.sp)
                 }
                 StatusBadge(
-                    if (trialAvailable) tr(fa, "۱۲ روز رایگان", "12 DAYS FREE") else "CAFE BAZAAR",
-                    if (trialAvailable) ColorSuccess else BrandBlue
+                    if (trialAvailable) tr(fa, "۱۲ روز رایگان", "12 DAYS FREE")
+                    else tr(fa, "آزمایشی تأیید نشده", "TRIAL NOT VERIFIED"),
+                    if (trialAvailable) ColorSuccess else ColorWarning
                 )
             }
             Text(
@@ -3878,9 +3881,9 @@ private fun BazaarPlanCard(
                     when {
                         entitled -> tr(fa, "اشتراک فعال است", "Membership active")
                         loading -> tr(fa, "در حال بررسی…", "Verifying…")
-                        trialAvailable -> tr(fa, "شروع طرح انتخابی با ۱۲ روز رایگان", "Start selected plan with 12 days free")
-                        available -> tr(fa, "ادامه با کافه‌بازار", "Continue with Cafe Bazaar")
-                        else -> tr(fa, "پس از فعال‌سازی بازار در دسترس است", "Available after Bazaar setup")
+                        trialAvailable && planReady -> tr(fa, "شروع طرح انتخابی با ۱۲ روز رایگان", "Start selected plan with 12 days free")
+                        trialAvailable -> tr(fa, "این پلن در بازار فعال نیست", "This plan is not active in Bazaar")
+                        else -> tr(fa, "دورهٔ ۱۲روزه تأیید نشده؛ خرید غیرفعال است", "12-day trial not verified; purchase disabled")
                     }
                 )
             }
