@@ -129,7 +129,8 @@ function feedEnvironment(db = makeD1()) {
     DB: db, RATE_SALT, ADMIN_API_KEY: "test-admin-token",
     FEED_KEY_ID: KEY_ID, FEED_PUBLIC_KEY_B64,
     FEED_LEGACY_KEY_ID: LEGACY_KEY_ID,
-    FEED_LEGACY_PUBLIC_KEY_B64: LEGACY_FEED_PUBLIC_KEY_B64
+    FEED_LEGACY_PUBLIC_KEY_B64: LEGACY_FEED_PUBLIC_KEY_B64,
+    FEED_TRUSTED_KEYS_JSON: JSON.stringify({ [KEY_ID]: FEED_PUBLIC_KEY_B64, [LEGACY_KEY_ID]: LEGACY_FEED_PUBLIC_KEY_B64 })
   };
 }
 
@@ -233,6 +234,7 @@ test("admin feed publishing accepts the retained legacy ECDSA key", async () => 
 
 test("admin feed publishing rejects a legacy key ID when its public key is not configured", async () => {
   const env = feedEnvironment();
+  delete env.FEED_TRUSTED_KEYS_JSON;
   delete env.FEED_LEGACY_PUBLIC_KEY_B64;
   const payload = signedFeed({ version: 8, keyId: LEGACY_KEY_ID });
   const response = await worker.fetch(
