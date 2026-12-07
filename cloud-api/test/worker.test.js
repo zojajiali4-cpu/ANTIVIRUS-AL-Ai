@@ -813,7 +813,7 @@ test("Cafe Bazaar trial status is exposed only when the verified API reports a t
   const env = bazaarBillingEnvironment();
   const purchaseToken = "bazaar-trial-purchase-token-123456";
   const trialPurchase = bazaarSubscriptionFixture();
-  trialPurchase.paymentState = 2;
+  trialPurchase.isTrial = true;
   const response = await withBazaarApi(trialPurchase, async () =>
     await worker.fetch(request("/v1/bazaar/subscription/verify", {
       productId: "alai_plus_monthly", purchaseToken
