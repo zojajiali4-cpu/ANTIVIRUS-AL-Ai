@@ -3,7 +3,9 @@ package com.antivirusalai
 import ir.cafebazaar.poolakey.entity.PurchaseInfo
 import ir.cafebazaar.poolakey.entity.PurchaseState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BazaarBillingManagerTest {
@@ -55,5 +57,23 @@ class BazaarBillingManagerTest {
             products
         )
         assertNull(result)
+    }
+
+    @Test fun allowsCheckoutOnlyForConfirmedTwelveDayTrial() {
+        assertTrue(hasConfirmedTwelveDayTrial(true, true, 12))
+    }
+
+    @Test fun rejectsTrialWhenEligibilityHasNotBeenChecked() {
+        assertFalse(hasConfirmedTwelveDayTrial(false, true, 12))
+    }
+
+    @Test fun rejectsTrialWhenAccountIsNotEligible() {
+        assertFalse(hasConfirmedTwelveDayTrial(true, false, 12))
+    }
+
+    @Test fun rejectsAnyTrialDurationOtherThanTwelveDays() {
+        assertFalse(hasConfirmedTwelveDayTrial(true, true, 7))
+        assertFalse(hasConfirmedTwelveDayTrial(true, true, 0))
+        assertFalse(hasConfirmedTwelveDayTrial(true, true, 30))
     }
 }
