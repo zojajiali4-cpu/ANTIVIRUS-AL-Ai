@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Antivirus al ai</string>
-    <string name="app_cache_accessibility_label">پاک‌کننده کش برنامه‌های انتخاب‌شده Antivirus al ai</string>
+    <string name="app_name">Antivirus AL AI</string>
+    <string name="app_cache_accessibility_label">پاک‌کننده کش برنامه‌های انتخاب‌شده Antivirus AL AI</string>
     <string name="app_cache_accessibility_description">فقط هنگام پاک‌سازی که کاربر آغاز کرده، تنظیمات Android برنامه‌های انتخاب‌شده را باز می‌کند و تنها کنترل دقیق پاک‌کردن حافظه پنهان را می‌زند. هرگز پاک‌کردن داده‌ها یا حذف برنامه را انتخاب نمی‌کند.</string>
 </resources>

@@ -175,9 +175,27 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
     val restoredScan = remember(context) { ScanReportStore.load(context.applicationContext) }
     var language by rememberSaveable { mutableStateOf("fa") }
     var activeTab by rememberSaveable { mutableStateOf(MainTab.HOME.key) }
+    // Access is granted only by a server-verified trial or paid subscription.
+    LaunchedEffect(billingManager) { billingManager?.connect() }
     LaunchedEffect(activeTab) {
         if (activeTab == MainTab.STORE.key) billingManager?.connect()
     }
+    LaunchedEffect(billingUiState.expiresAtEpochMillis) {
+        val expiry = billingUiState.expiresAtEpochMillis ?: return@LaunchedEffect
+        val remaining = expiry - System.currentTimeMillis()
+        if (remaining > 0L) delay(remaining)
+        billingManager?.refresh()
+    }
+    val accessGranted = billingUiState.entitled &&
+        (billingUiState.expiresAtEpochMillis?.let { it > System.currentTimeMillis() } == true)
+    // If an entitlement expires while a protected maintenance screen is open, return to the store.
+    LaunchedEffect(accessGranted) {
+        if (!accessGranted && (activeTab == MainTab.CLEANER.key || activeTab == MainTab.VAULT.key)) {
+            activeTab = MainTab.STORE.key
+        }
+    }
+    // Keep the full application shell visible; entitlement is checked at protected actions.
+    val displayedTab = activeTab
     var scanning by remember { mutableStateOf(false) }
     var quarantining by remember { mutableStateOf(false) }
     var showQuarantineConfirmation by remember { mutableStateOf(false) }
@@ -261,7 +279,9 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
     }
 
     val toggleProtection: (Boolean) -> Unit = { enabled ->
-        if (!enabled) {
+        if (enabled && !accessGranted) {
+            activeTab = MainTab.STORE.key
+        } else if (!enabled) {
             performProtectionToggle(false)
         } else if (!appInventoryConsent) {
             pendingInventoryConsentAction = AppInventoryConsentAction.PROTECTION
@@ -348,6 +368,12 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
     }
 
     val executeDeviceScan: (Boolean) -> Unit = { deep ->
+        if (!accessGranted) {
+            scanning = false
+            ScanRuntime.isActive = false
+            batchProgress = null
+            activeTab = MainTab.STORE.key
+        } else {
         val startedAt = System.currentTimeMillis()
         scanStartedAtMs = startedAt
         scanElapsedMs = 0L
@@ -387,6 +413,7 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
             batchProgress = null
             errorMessage = error.message
                 ?: tr(fa, "کار پس‌زمینهٔ اسکن شروع نشد.", "The background scan could not be started.")
+        }
         }
     }
 
@@ -438,7 +465,9 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
     }
 
     val launchDeviceScan: (Boolean) -> Unit = { deep ->
-        if (!scanning) {
+        if (!accessGranted) {
+            activeTab = MainTab.STORE.key
+        } else if (!scanning) {
             pendingDeepScan = deep
             if (!appInventoryConsent) {
                 pendingInventoryConsentAction = AppInventoryConsentAction.DEVICE_SCAN
@@ -454,6 +483,9 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
 
     val performQuarantine: () -> Unit = {
         showQuarantineConfirmation = false
+        if (!accessGranted) {
+            activeTab = MainTab.STORE.key
+        } else {
         val uri = selectedUri
         val result = scanResult
         val actionableVerdicts = setOf(
@@ -503,6 +535,7 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
                     }
                 }
             }
+        }
         }
     }
 
@@ -593,7 +626,7 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
                             )
                         }
                     }
-                    if (inPictureInPicture) {
+                    if (inPictureInPicture && accessGranted) {
                         ScanPictureInPicturePreview(
                             fa = fa,
                             progress = scanProgress,
@@ -613,7 +646,7 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
                             onSettings = { activeTab = MainTab.SETTINGS.key }
                         )
 
-                        when (activeTab) {
+                        when (displayedTab) {
                             MainTab.HOME.key -> DashboardScreen(
                                 fa = fa,
                                 threatIntelRefreshGeneration = threatIntelRefreshGeneration,
@@ -666,8 +699,8 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
                                 protectionEnabled = protectionEnabled,
                                 onToggleProtection = toggleProtection,
                                 onOpenScan = { activeTab = MainTab.SCAN.key },
-                                onOpenVault = { activeTab = MainTab.VAULT.key },
-                                onOpenCleaner = { activeTab = MainTab.CLEANER.key }
+                                onOpenVault = { activeTab = if (accessGranted) MainTab.VAULT.key else MainTab.STORE.key },
+                                onOpenCleaner = { activeTab = if (accessGranted) MainTab.CLEANER.key else MainTab.STORE.key }
                             )
 
                             MainTab.CLEANER.key -> CleanerScreen(
@@ -678,10 +711,17 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
                             MainTab.VAULT.key -> QuarantineVaultScreen(
                                 fa = fa,
                                 refreshKey = vaultRefresh,
+                                accessGranted = accessGranted,
+                                onRequireAccess = { activeTab = MainTab.STORE.key },
                                 onDelete = { id ->
-                                    val deleted = QuarantineVault.delete(context.applicationContext, id)
-                                    if (deleted) vaultRefresh++
-                                    deleted
+                                    if (!accessGranted) {
+                                        activeTab = MainTab.STORE.key
+                                        false
+                                    } else {
+                                        val deleted = QuarantineVault.delete(context.applicationContext, id)
+                                        if (deleted) vaultRefresh++
+                                        deleted
+                                    }
                                 }
                             )
 
@@ -689,7 +729,8 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
                                 fa = fa,
                                 billingState = billingUiState,
                                 onPurchase = { productId -> billingManager?.launchPlan(productId) },
-                                onRestore = { billingManager?.restorePurchases() }
+                                onRestore = { billingManager?.restorePurchases() },
+                                onRefresh = { billingManager?.connect() }
                             )
 
                             else -> SettingsScreen(
@@ -720,8 +761,8 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
                         Text(
                             tr(
                                 fa,
-                                "Antivirus ALai  •  نسخه آزمایشی ${BuildConfig.VERSION_NAME}",
-                                "Antivirus ALai  •  DEVELOPMENT BUILD ${BuildConfig.VERSION_NAME}"
+                                "Antivirus AL AI  •  نسخه آزمایشی ${BuildConfig.VERSION_NAME}",
+                                "Antivirus AL AI  •  DEVELOPMENT BUILD ${BuildConfig.VERSION_NAME}"
                             ),
                             color = TextTertiary,
                             fontSize = 10.sp,
@@ -746,8 +787,8 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
                         Text(
                             tr(
                                 fa,
-                                "برای پشتیبانی، گزارش اشکال یا پیشنهادهای مربوط به Antivirus ALai از ایمیل رسمی زیر استفاده کن:",
-                                "For support, bug reports, or suggestions about Antivirus ALai, use the official email below:"
+                                "برای پشتیبانی، گزارش اشکال یا پیشنهادهای مربوط به Antivirus AL AI از ایمیل رسمی زیر استفاده کن:",
+                                "For support, bug reports, or suggestions about Antivirus AL AI, use the official email below:"
                             ),
                             color = TextSecondary
                         )
@@ -760,7 +801,7 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
                                 .clickable {
                                     val intent = Intent(Intent.ACTION_SENDTO).apply {
                                         data = Uri.parse("mailto:$SUPPORT_EMAIL")
-                                        putExtra(Intent.EXTRA_SUBJECT, "Antivirus ALai Support")
+                                        putExtra(Intent.EXTRA_SUBJECT, "Antivirus AL AI Support")
                                     }
                                     try {
                                         context.startActivity(intent)
@@ -984,7 +1025,7 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
         AlertDialog(
             onDismissRequest = { showAbout = false },
             containerColor = SurfaceRaised,
-            title = { Text("Antivirus ALai", color = TextPrimary) },
+            title = { Text("Antivirus AL AI", color = TextPrimary) },
             text = {
                 Text(
                     tr(
@@ -1013,7 +1054,7 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
                     tr(
                         fa,
                         "ابتدا یک نسخه رمزنگاری‌شده AES-GCM ساخته و هش آن تأیید می‌شود؛ سپس برنامه فقط از Android یا ارائه‌دهنده فایل درخواست حذف فایل مبدأ را می‌کند. حذف ممکن است به‌دلیل محدودیت مجوز ناموفق باشد. این عملیات برنامه نصب‌شده را uninstall نمی‌کند و حذف امن فیزیکی روی حافظه فلش تضمین‌پذیر نیست.",
-                        "Antivirus ALai first creates and verifies an AES-GCM encrypted copy, then asks Android or the file provider to remove the source. Deletion can fail because of permission restrictions. This does not uninstall installed apps, and physical secure erasure cannot be guaranteed on flash storage."
+                        "Antivirus AL AI first creates and verifies an AES-GCM encrypted copy, then asks Android or the file provider to remove the source. Deletion can fail because of permission restrictions. This does not uninstall installed apps, and physical secure erasure cannot be guaranteed on flash storage."
                     ),
                     color = TextSecondary
                 )
@@ -1064,7 +1105,7 @@ private fun BrandHeader(
             }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    "Antivirus ALai",
+                    "Antivirus AL AI",
                     color = TextPrimary,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.ExtraBold,
@@ -2562,6 +2603,16 @@ private fun BatchScanSummaryCard(
                 color = TextSecondary,
                 fontSize = 11.sp
             )
+            Text(
+                tr(
+                    fa,
+                    "عدد تحلیل‌شده شمارش واقعی فایل‌های پردازش‌شده در محدودهٔ همین اسکن است؛ سقف نمایش جزئیات، سقف اسکن نیست.",
+                    "Analyzed files is the actual processed count for this scan scope; the on-screen details limit is not a scan limit."
+                ),
+                color = TextSecondary,
+                fontSize = 10.sp,
+                lineHeight = 15.sp
+            )
             val coverageLine = if (deep) {
                 tr(
                     fa,
@@ -3107,7 +3158,7 @@ private fun SecurityToolsScreen(
         activeHashCount > 0
     val contentRulesAreCurrent = currentContentRules != null &&
         currentContentRuleState == ContentRuleBundleState.CURRENT
-    val threatIntelReady = feedIsCurrent && contentRulesAreCurrent && currentFeed?.truncated != true
+    val threatIntelReady = feedIsCurrent && currentFeed?.truncated != true
     val feedSourceSummary = currentFeed?.sourceCounts
         ?.toSortedMap()
         ?.entries
@@ -3140,7 +3191,11 @@ private fun SecurityToolsScreen(
         currentContentRuleState == ContentRuleBundleState.CURRENT ->
             tr(fa, "وضعیت فعلی گزارش شد اما بسته قابل خواندن نیست", "Bundle reports current but could not be loaded")
         currentContentRuleState == ContentRuleBundleState.MISSING ->
-            tr(fa, "قواعد امضاشده نصب نیست", "Signed content rules are not installed")
+            if (backgroundRulesError?.contains("published yet", ignoreCase = true) == true) {
+                tr(fa, "بستهٔ قواعد آفلاین هنوز منتشر نشده است", "Signed offline content rules have not been published yet")
+            } else {
+                tr(fa, "قواعد امضاشده روی دستگاه نصب نیست", "Signed content rules are not installed on this device")
+            }
         currentContentRuleState == ContentRuleBundleState.EXPIRED ->
             tr(fa, "قواعد امضاشده منقضی است", "Signed content rules have expired")
         else -> tr(fa, "قواعد امضاشده نامعتبر است", "Signed content rules are invalid")
@@ -3149,7 +3204,7 @@ private fun SecurityToolsScreen(
         backgroundFeedError?.takeIf { it.isNotBlank() }?.let {
             tr(fa, "خطای دریافت فید هش: ${it.take(140)}", "Hash-feed refresh error: ${it.take(140)}")
         },
-        backgroundRulesError?.takeIf { it.isNotBlank() }?.let {
+        backgroundRulesError?.takeIf { it.isNotBlank() && currentContentRuleState != ContentRuleBundleState.MISSING }?.let {
             tr(fa, "خطای دریافت قواعد: ${it.take(140)}", "Content-rule refresh error: ${it.take(140)}")
         }
     ).joinToString(" · ")
@@ -3266,7 +3321,7 @@ private fun SecurityToolsScreen(
                         )
                         Text(
                             contentRuleStatusSummary,
-                            color = TextSecondary,
+                            color = if (contentRulesAreCurrent) TextSecondary else ColorWarning,
                             fontSize = 10.sp
                         )
                         if (backgroundUpdateErrors.isNotBlank()) {
@@ -3430,6 +3485,8 @@ private fun ToolActionTile(
 private fun QuarantineVaultScreen(
     fa: Boolean,
     refreshKey: Int,
+    accessGranted: Boolean,
+    onRequireAccess: () -> Unit,
     onDelete: (String) -> Boolean
 ) {
     val context = LocalContext.current
@@ -3554,15 +3611,24 @@ private fun QuarantineVaultScreen(
                             }
                             OutlinedButton(
                                 onClick = {
-                                    pendingRestore = entry
-                                    restoreLauncher.launch(entry.originalName)
+                                    if (accessGranted) {
+                                        pendingRestore = entry
+                                        restoreLauncher.launch(entry.originalName)
+                                    } else {
+                                        onRequireAccess()
+                                    }
                                 },
                                 enabled = !restoreInProgress,
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Text(tr(fa, "بازیابی", "Restore"), color = BrandTeal, fontSize = 10.sp)
                             }
-                            OutlinedButton(onClick = { pendingDelete = entry }, enabled = !restoreInProgress) {
+                            OutlinedButton(
+                                onClick = {
+                                    if (accessGranted) pendingDelete = entry else onRequireAccess()
+                                },
+                                enabled = !restoreInProgress
+                            ) {
                                 Text(tr(fa, "حذف", "Delete"), color = ColorDanger, fontSize = 10.sp)
                             }
                         }
@@ -3617,7 +3683,8 @@ private fun StoreScreen(
     fa: Boolean,
     billingState: BazaarBillingUiState,
     onPurchase: (String) -> Unit,
-    onRestore: () -> Unit
+    onRestore: () -> Unit,
+    onRefresh: () -> Unit
 ) {
     val monthly = billingState.offers.firstOrNull { it.productId == BuildConfig.ALAI_MONTHLY_PRODUCT_ID }
     val quarterly = billingState.offers.firstOrNull { it.productId == BuildConfig.ALAI_QUARTERLY_PRODUCT_ID }
@@ -3625,15 +3692,23 @@ private fun StoreScreen(
     val expiryText = billingState.expiresAtEpochMillis?.let {
         java.text.DateFormat.getDateInstance().format(java.util.Date(it))
     }
-    val exactTrialAvailable = billingState.checkoutReady && billingState.trialEligible && billingState.trialPeriodDays == 12
+    val exactTrialAvailable = billingState.checkoutReady && hasConfirmedTwelveDayTrial(
+        billingState.trialEligibilityChecked,
+        billingState.trialEligible,
+        billingState.trialPeriodDays
+    )
 
     Column(verticalArrangement = Arrangement.spacedBy(15.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            EyebrowLabel(tr(fa, "اشتراک شخصی و دوره آزمایشی", "PERSONAL MEMBERSHIP & FREE TRIAL"))
+            EyebrowLabel(tr(fa, "اشتراک و دورهٔ آزمایشی ۱۲روزه", "SUBSCRIPTION & 12-DAY TRIAL"))
             Text(tr(fa, "فروشگاه", "Store"), color = TextPrimary, fontSize = 25.sp, fontWeight = FontWeight.Bold)
             Text(
-                tr(fa, "با انتخاب هر طرح، ۱۲ روز رایگان؛ سپس تمدید همان اشتراک", "Choose a plan: 12 days free, then that subscription renews"),
-                color = TextSecondary, fontSize = 12.sp
+                tr(
+                    fa,
+                    "برای شروع، یکی از سه پلن را انتخاب و شرایط را در کافه‌بازار تأیید کن. در صورت واجد شرایط بودن، ۱۲ روز آزمایشی فعال می‌شود؛ پس از آن برای ادامهٔ استفاده، اشتراک باید پرداخت و معتبر بماند.",
+                    "Choose one of the three plans and accept its terms in Cafe Bazaar to start. When eligible, the 12-day trial begins; after that, a paid, active subscription is required to keep using the app."
+                ),
+                color = TextSecondary, fontSize = 12.sp, lineHeight = 18.sp
             )
         }
 
@@ -3642,36 +3717,45 @@ private fun StoreScreen(
                 billingState.entitled && billingState.isTrial -> tr(fa, "دوره آزمایشی ۱۲ روزه فعال است", "12-day trial is active")
                 billingState.entitled -> tr(fa, "اشتراک تأییدشده فعال است", "Verified subscription is active")
                 exactTrialAvailable -> tr(fa, "۱۲ روز استفاده رایگان برای این حساب در دسترس است", "12 free days are available for this account")
-                billingState.trialEligible && billingState.trialPeriodDays > 0 ->
+                billingState.trialEligible && billingState.trialPeriodDays > 0 && billingState.trialPeriodDays != 12 ->
                     tr(fa, "مدت آزمایشی بازار با ۱۲ روز مطابقت ندارد", "Bazaar trial duration does not match 12 days")
+                billingState.trialEligibilityChecked && !billingState.trialEligible ->
+                    tr(fa, "دورهٔ آزمایشی ۱۲روزه برای این حساب در دسترس نیست", "The 12-day trial is unavailable for this account")
+                !billingState.trialEligibilityChecked ->
+                    tr(fa, "در انتظار تأیید دورهٔ آزمایشی از کافه‌بازار", "Waiting for Cafe Bazaar to confirm the trial")
                 billingState.checkoutReady -> tr(fa, "سه طرح اشتراک آماده‌اند", "Three subscription plans are available")
                 else -> tr(fa, "فعال‌سازی خرید در حال تکمیل است", "Checkout setup is being completed")
             },
             body = when {
                 billingState.entitled -> tr(
                     fa,
-                    "اشتراک شما تا " + (expiryText ?: "تاریخ تأییدشده توسط بازار") + " معتبر است. وضعیت خرید از سرور کافه‌بازار استعلام شده است.",
-                    "Your subscription is verified until " + (expiryText ?: "the date confirmed by Bazaar") + "."
+                    "دسترسی شما تا " + (expiryText ?: "تاریخ تأییدشده توسط بازار") + " معتبر است و از سرور کافه‌بازار تأیید شده است.",
+                    "Your access is verified by Cafe Bazaar until " + (expiryText ?: "the date confirmed by Bazaar") + "."
                 )
                 exactTrialAvailable -> tr(
                     fa,
-                    "در صورت واجد شرایط بودن، بازار ۱۲ روز رایگان را روی همان طرح انتخابی اعمال می‌کند. پیش از تأیید نهایی، تاریخ پایان دوره، مبلغ و زمان اولین پرداخت در صفحهٔ امن بازار نمایش داده می‌شود؛ پس از دوره، همان اشتراک طبق شرایط بازار تمدید می‌شود.",
-                    "When eligible, Bazaar applies 12 free days to the selected plan. Its secure confirmation screen shows the trial end date, price and first charge date before confirmation; the selected subscription then renews under Bazaar's terms."
+                    "با انتخاب این پلن، بازار ۱۲ روز آزمایشی را فعال می‌کند. پیش از تأیید نهایی، تاریخ پایان دوره، مبلغ و زمان اولین پرداخت در صفحهٔ امن بازار نمایش داده می‌شود؛ پس از دوره، همان اشتراک طبق شرایطی که تأیید کرده‌ای تمدید می‌شود.",
+                    "Selecting a plan starts the 12-day trial when eligible. Bazaar shows the trial end date, price and first charge date before confirmation; the selected subscription then renews under the terms you accept."
                 )
                 billingState.trialEligible && billingState.trialPeriodDays > 0 -> tr(
                     fa,
-                    "بازار " + billingState.trialPeriodDays + " روز را گزارش کرده است؛ چون این مقدار دقیقاً ۱۲ روز نیست، برنامه آن را به‌عنوان پیشنهاد ۱۲روزه نمایش نمی‌دهد. تا اصلاح تنظیمات، خرید آزمایشی غیرفعال می‌ماند.",
-                    "Bazaar reports " + billingState.trialPeriodDays + " days. This is not the requested 12-day offer, so the app will not advertise or activate it as a 12-day trial."
+                    "کافه‌بازار برای این حساب " + billingState.trialPeriodDays + " روز گزارش کرده است، نه ۱۲ روز. تا اصلاح پیشنهاد بازار، شروع این پلن‌ها مسدود می‌ماند.",
+                    "Cafe Bazaar reports " + billingState.trialPeriodDays + " trial days for this account, not 12. Plan activation is blocked until the Bazaar offer is corrected."
+                )
+                !billingState.trialEligibilityChecked -> tr(
+                    fa,
+                    "شرایط دورهٔ آزمایشی هنوز از کافه‌بازار تأیید نشده است. برای جلوگیری از نمایش یا شروع پیشنهاد اشتباه، تا تکمیل بررسی امکان شروع اشتراک وجود ندارد.",
+                    "Trial eligibility has not yet been confirmed by Cafe Bazaar. Plan activation is paused to avoid showing or starting an incorrect offer."
                 )
                 billingState.checkoutReady -> tr(
                     fa,
-                    "قیمت نهایی و شرایط تمدید از کافه‌بازار دریافت می‌شود. هر اشتراک برای یک حساب و یک دستگاه است.",
-                    "Final localized pricing and renewal terms come from Cafe Bazaar. Each subscription is for one account and one device."
+                    "برای این حساب دورهٔ آزمایشی ۱۲روزه در دسترس نیست یا قبلاً استفاده شده است. قیمت و زمان شروع پرداخت پیش از تأیید در کافه‌بازار نمایش داده می‌شود.",
+                    "The 12-day trial is unavailable or has already been used for this account. Bazaar shows the price and payment start date before confirmation."
                 )
                 else -> tr(
                     fa,
-                    "اتصال خرید و اعتبارسنجی بازار در سرور هنوز کامل پیکربندی نشده است. هیچ مبلغ یا دسترسی پولی فعال نمی‌شود؛ قابلیت‌های فعلی برنامه بدون پرداخت در دسترس می‌مانند.",
-                    "Cafe Bazaar billing and server verification are not fully configured yet. No payment or paid entitlement will be activated; current app features remain available without payment."
+                    "اتصال خرید و اعتبارسنجی کافه‌بازار هنوز آماده نیست. تا زمانی که دورهٔ آزمایشی یا اشتراک پولی از سرور تأیید نشود، دسترسی به امکانات برنامه قفل می‌ماند.",
+                    "Cafe Bazaar checkout and verification are not ready. App features remain locked until a trial or paid subscription is verified by the server."
                 )
             },
             warning = !billingState.entitled && !exactTrialAvailable
@@ -3680,9 +3764,9 @@ private fun StoreScreen(
         BazaarPlanCard(
             fa = fa,
             name = tr(fa, "PLUS ماهانه", "PLUS MONTHLY"),
-            duration = tr(fa, "یک ماه · اشتراک شخصی", "1 month · Personal"),
+            duration = tr(fa, "یک ماه", "1 month"),
             offer = monthly,
-            planReady = billingState.checkoutReady && "monthly" in billingState.activeBasePlans,
+            planReady = exactTrialAvailable && "monthly" in billingState.activeBasePlans,
             entitled = billingState.entitled,
             loading = billingState.loading,
             trialAvailable = exactTrialAvailable,
@@ -3691,9 +3775,9 @@ private fun StoreScreen(
         BazaarPlanCard(
             fa = fa,
             name = tr(fa, "PLUS سه‌ماهه", "PLUS 3 MONTHS"),
-            duration = tr(fa, "سه ماه · اشتراک شخصی", "3 months · Personal"),
+            duration = tr(fa, "سه ماه", "3 months"),
             offer = quarterly,
-            planReady = billingState.checkoutReady && "quarterly" in billingState.activeBasePlans,
+            planReady = exactTrialAvailable && "quarterly" in billingState.activeBasePlans,
             entitled = billingState.entitled,
             loading = billingState.loading,
             trialAvailable = exactTrialAvailable,
@@ -3702,9 +3786,9 @@ private fun StoreScreen(
         BazaarPlanCard(
             fa = fa,
             name = tr(fa, "PLUS سالانه", "PLUS ANNUAL"),
-            duration = tr(fa, "یک سال · اشتراک شخصی", "1 year · Personal"),
+            duration = tr(fa, "یک سال", "1 year"),
             offer = annual,
-            planReady = billingState.checkoutReady && "annual" in billingState.activeBasePlans,
+            planReady = exactTrialAvailable && "annual" in billingState.activeBasePlans,
             entitled = billingState.entitled,
             loading = billingState.loading,
             trialAvailable = exactTrialAvailable,
@@ -3727,6 +3811,14 @@ private fun StoreScreen(
                 body = it,
                 warning = !billingState.entitled
             )
+        }
+
+        OutlinedButton(
+            onClick = onRefresh,
+            modifier = Modifier.fillMaxWidth(),
+            enabled = !billingState.loading
+        ) {
+            Text(tr(fa, "بازبینی اتصال و وضعیت اشتراک", "Refresh checkout and subscription"))
         }
 
         OutlinedButton(
@@ -3768,8 +3860,9 @@ private fun BazaarPlanCard(
                     Text(duration, color = TextSecondary, fontSize = 11.sp)
                 }
                 StatusBadge(
-                    if (trialAvailable) tr(fa, "۱۲ روز رایگان", "12 DAYS FREE") else "CAFE BAZAAR",
-                    if (trialAvailable) ColorSuccess else BrandBlue
+                    if (trialAvailable) tr(fa, "۱۲ روز رایگان", "12 DAYS FREE")
+                    else tr(fa, "آزمایشی تأیید نشده", "TRIAL NOT VERIFIED"),
+                    if (trialAvailable) ColorSuccess else ColorWarning
                 )
             }
             Text(
@@ -3779,11 +3872,6 @@ private fun BazaarPlanCard(
             if (!offer?.title.isNullOrBlank()) {
                 Text(offer!!.title.take(100), color = TextSecondary, fontSize = 10.sp, lineHeight = 15.sp)
             }
-            Text(
-                tr(fa, "اشتراک شخصی برای یک کاربر؛ طرح خانوادگی و بستهٔ چنددستگاهی ارائه نمی‌شود. خرید فقط پس از تأیید بازار و اعتبارسنجی سرور فعال می‌شود.",
-                    "Personal subscription for one user. Family and multi-device packages are not offered. Access is enabled only after Bazaar purchase and server verification."),
-                color = TextSecondary, fontSize = 10.sp, lineHeight = 15.sp
-            )
             Button(
                 onClick = onClick,
                 enabled = available && !entitled && !loading,
@@ -3795,9 +3883,9 @@ private fun BazaarPlanCard(
                     when {
                         entitled -> tr(fa, "اشتراک فعال است", "Membership active")
                         loading -> tr(fa, "در حال بررسی…", "Verifying…")
-                        trialAvailable -> tr(fa, "شروع طرح انتخابی با ۱۲ روز رایگان", "Start selected plan with 12 days free")
-                        available -> tr(fa, "ادامه با کافه‌بازار", "Continue with Cafe Bazaar")
-                        else -> tr(fa, "پس از فعال‌سازی بازار در دسترس است", "Available after Bazaar setup")
+                        trialAvailable && planReady -> tr(fa, "شروع طرح انتخابی با ۱۲ روز رایگان", "Start selected plan with 12 days free")
+                        trialAvailable -> tr(fa, "این پلن در بازار فعال نیست", "This plan is not active in Bazaar")
+                        else -> tr(fa, "دورهٔ ۱۲روزه تأیید نشده؛ خرید غیرفعال است", "12-day trial not verified; purchase disabled")
                     }
                 )
             }

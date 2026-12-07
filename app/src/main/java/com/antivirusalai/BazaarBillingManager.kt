@@ -30,12 +30,19 @@ internal fun resolveExpectedBazaarProductId(purchase: PurchaseInfo, products: Ma
     return products.entries.firstOrNull { it.value == plan }?.key
 }
 
+internal fun hasConfirmedTwelveDayTrial(
+    eligibilityChecked: Boolean,
+    trialEligible: Boolean,
+    trialPeriodDays: Int
+): Boolean = eligibilityChecked && trialEligible && trialPeriodDays == 12
+
 data class BazaarPlanOffer(val productId: String, val title: String, val description: String, val formattedPrice: String)
 data class BazaarBillingUiState(
     val connected: Boolean = false, val loading: Boolean = false,
     val offers: List<BazaarPlanOffer> = emptyList(), val checkoutReady: Boolean = false,
     val activeBasePlans: Set<String> = emptySet(), val entitled: Boolean = false,
     val isTrial: Boolean = false, val trialEligible: Boolean = false, val trialPeriodDays: Int = 0,
+    val trialEligibilityChecked: Boolean = false,
     val cloudAccessToken: String? = null, val currentBasePlanId: String? = null,
     val expiresAtEpochMillis: Long? = null, val message: String? = null
 )
@@ -73,6 +80,7 @@ class BazaarBillingManager(
                 if (!closed) publish(state.copy(connected = false, loading = false, checkoutReady = false,
                     entitled = false, isTrial = false, cloudAccessToken = null,
                     currentBasePlanId = null, expiresAtEpochMillis = null,
+                    trialEligible = false, trialPeriodDays = 0, trialEligibilityChecked = false,
                     message = "اتصال بازار قطع شد. برای بررسی دوباره، فروشگاه را بازخوانی کن."))
             }
         }
@@ -83,14 +91,14 @@ class BazaarBillingManager(
         if (connection?.getState() != ConnectionState.Connected) { connect(); return }
         publish(state.copy(loading = true, checkoutReady = false, offers = emptyList(),
             activeBasePlans = emptySet(), entitled = false, isTrial = false, trialEligible = false,
-            trialPeriodDays = 0, cloudAccessToken = null, currentBasePlanId = null,
+            trialPeriodDays = 0, trialEligibilityChecked = false, cloudAccessToken = null, currentBasePlanId = null,
             expiresAtEpochMillis = null, message = null))
         scope.launch {
             val readiness = runCatching { withContext(Dispatchers.IO) { CloudBillingApi.billingStatus() } }.getOrNull()
             if (closed) return@launch
             if (readiness == null || !readiness.checkoutReady) {
                 publish(state.copy(loading = false, checkoutReady = false, activeBasePlans = emptySet(),
-                    message = "فروش اشتراک هنوز در سرور آماده نشده است. اسکن پایه همچنان رایگان و فعال است."))
+                    message = "خرید اشتراک هنوز در سرور آماده نیست؛ تا تأیید دورهٔ آزمایشی یا اشتراک فعال، دسترسی برنامه قفل می‌ماند."))
             } else {
                 payment.getSubscriptionSkuDetails(products.keys.toList()) {
                     getSkuDetailsSucceed { details ->
@@ -115,9 +123,17 @@ class BazaarBillingManager(
     private fun checkTrialEligibility() {
         payment.checkTrialSubscription {
             checkTrialSubscriptionSucceed { info ->
-                if (!closed) publish(state.copy(trialEligible = info.isAvailable, trialPeriodDays = info.trialPeriodDays.coerceIn(0, 365)))
+                if (!closed) publish(state.copy(trialEligible = info.isAvailable,
+                    trialPeriodDays = info.trialPeriodDays.coerceIn(0, 365), trialEligibilityChecked = true))
             }
-            checkTrialSubscriptionFailed { if (!closed) publish(state.copy(trialEligible = false, trialPeriodDays = 0)) }
+            checkTrialSubscriptionFailed {
+                if (!closed) publish(state.copy(
+                    trialEligible = false,
+                    trialPeriodDays = 0,
+                    trialEligibilityChecked = false,
+                    message = "بررسی شرایط دورهٔ آزمایشی در کافه‌بازار ناموفق بود. برای جلوگیری از خرید با شرایط نامشخص، دوباره تلاش کن."
+                ))
+            }
         }
     }
 
@@ -125,8 +141,20 @@ class BazaarBillingManager(
         if (closed) return
         if (connection?.getState() != ConnectionState.Connected) { publish(state.copy(message = "ابتدا اتصال کافه‌بازار را برقرار کن.")); connect(); return }
         val plan = products[productId]
-        if (plan == null || !state.checkoutReady || plan !in state.activeBasePlans ||
-            state.offers.none { it.productId == productId } || state.entitled || state.loading) {
+        if (!hasConfirmedTwelveDayTrial(
+                state.trialEligibilityChecked,
+                state.trialEligible,
+                state.trialPeriodDays
+            )) {
+            publish(state.copy(
+                loading = false,
+                message = "خرید متوقف شد؛ کافه‌بازار دورهٔ آزمایشی دقیقاً ۱۲روزه را برای این حساب تأیید نکرده است."
+            ))
+            return
+        }
+        if (plan == null || !state.checkoutReady ||
+            plan !in state.activeBasePlans || state.offers.none { it.productId == productId } ||
+            state.entitled || state.loading) {
             publish(state.copy(message = "این طرح هنوز برای خرید تأیید و آماده نشده است.")); return
         }
         publish(state.copy(loading = true, message = null, cloudAccessToken = null))
@@ -170,7 +198,7 @@ class BazaarBillingManager(
                 }
                 if (owned.isEmpty()) publish(state.copy(loading = false, entitled = false, isTrial = false,
                     cloudAccessToken = null, currentBasePlanId = null, expiresAtEpochMillis = null,
-                    message = if (showRestoreMessage) "اشتراک فعالی برای این حساب بازار پیدا نشد. امکانات پایه همچنان رایگان است." else state.message))
+                    message = if (showRestoreMessage) "اشتراک فعالی برای این حساب بازار پیدا نشد. برای ادامه، دورهٔ آزمایشی واجد شرایط یا اشتراک فعال لازم است." else state.message))
                 else scope.launch {
                     for ((expectedProductId, purchase) in owned.sortedByDescending { it.second.purchaseTime }) {
                         if (closed) return@launch
