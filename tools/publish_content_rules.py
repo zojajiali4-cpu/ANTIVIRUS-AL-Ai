@@ -11,7 +11,7 @@ import sys
 import time
 from pathlib import Path
 
-from publisher_keyring import match_private_key_to_android
+from publisher_keyring import match_private_key_to_android, read_android_trusted_publisher_keys
 
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
@@ -134,7 +134,9 @@ def read_rules(path: Path) -> list[dict]:
     return rules
 
 
-def serialize_bundle(rules: list[dict], key, key_id: str, version: int, now: int) -> bytes:
+def serialize_bundle(rules: list[dict], key, version: int, now: int, key_id: str | None = None) -> bytes:
+    if key_id is None:
+        key_id = next(iter(read_android_trusted_publisher_keys()))
     validate_group_metadata(rules)
     expires = now + VALIDITY
     lines = [
@@ -187,7 +189,7 @@ def main() -> None:
             fail("Could not read prior rule version: " + str(exc))
     version = max(now, previous + 1)
     rules = read_rules(Path(args.input))
-    bundle = serialize_bundle(rules, key, key_id, version, now)
+    bundle = serialize_bundle(rules, key, version, now, key_id)
     output = Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_bytes(bundle)
