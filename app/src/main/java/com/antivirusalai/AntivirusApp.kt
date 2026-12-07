@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -175,6 +176,7 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
     val restoredScan = remember(context) { ScanReportStore.load(context.applicationContext) }
     var language by rememberSaveable { mutableStateOf("fa") }
     var activeTab by rememberSaveable { mutableStateOf(MainTab.HOME.key) }
+    var showHomeMenu by remember { mutableStateOf(false) }
     // Access is granted only by a server-verified trial or paid subscription.
     LaunchedEffect(billingManager) { billingManager?.connect() }
     LaunchedEffect(activeTab) {
@@ -556,7 +558,7 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
             Scaffold(
                 containerColor = AppBackground,
                 bottomBar = {
-                    if (!inPictureInPicture) {
+                    if (!inPictureInPicture && displayedTab != MainTab.HOME.key) {
                         MainNavigationBar(
                             activeTab = activeTab,
                             fa = fa,
@@ -638,14 +640,26 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
                         modifier = Modifier
                             .fillMaxSize()
                             .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 18.dp, vertical = 15.dp),
-                        verticalArrangement = Arrangement.spacedBy(22.dp)
-                    ) {
-                        BrandHeader(
-                            fa = fa,
-                            onLanguageChange = { language = if (fa) "en" else "fa" },
-                            onSettings = { activeTab = MainTab.SETTINGS.key }
+                            .padding(
+                                horizontal = if (displayedTab == MainTab.HOME.key) 0.dp else 18.dp,
+                                vertical = if (displayedTab == MainTab.HOME.key) 0.dp else 15.dp
+                            ),
+                        verticalArrangement = Arrangement.spacedBy(
+                            if (displayedTab == MainTab.HOME.key) 0.dp else 22.dp
                         )
+                    ) {
+                        if (displayedTab == MainTab.HOME.key) {
+                            HomeTopBar(
+                                onMenu = { showHomeMenu = true },
+                                onStore = { activeTab = MainTab.STORE.key }
+                            )
+                        } else {
+                            BrandHeader(
+                                fa = fa,
+                                onLanguageChange = { language = if (fa) "en" else "fa" },
+                                onSettings = { activeTab = MainTab.SETTINGS.key }
+                            )
+                        }
 
                         when (displayedTab) {
                             MainTab.HOME.key -> DashboardScreen(
@@ -660,7 +674,8 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
                                 onApkScan = launchApkScan,
                                 onOpenTools = { activeTab = MainTab.TOOLS.key },
                                 onOpenStore = { activeTab = MainTab.STORE.key },
-                                onOpenSettings = { activeTab = MainTab.SETTINGS.key }
+                                onOpenSettings = { activeTab = MainTab.SETTINGS.key },
+                                onOpenVault = { activeTab = MainTab.VAULT.key }
                             )
 
                             MainTab.SCAN.key -> ScanCenterScreen(
@@ -1022,6 +1037,21 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
         )
     }
 
+    if (showHomeMenu) {
+        HomeNavigationDialog(
+            fa = fa,
+            onDismiss = { showHomeMenu = false },
+            onSelect = { selected ->
+                showHomeMenu = false
+                activeTab = selected.key
+            },
+            onLanguageChange = {
+                showHomeMenu = false
+                language = if (fa) "en" else "fa"
+            }
+        )
+    }
+
     if (showAbout) {
         AlertDialog(
             onDismissRequest = { showAbout = false },
@@ -1207,225 +1237,336 @@ private fun DashboardScreen(
     onApkScan: () -> Unit,
     onOpenTools: () -> Unit,
     onOpenStore: () -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    onOpenVault: () -> Unit
 ) {
-    val context = LocalContext.current
-    val currentThreatFeed = remember(context, threatIntelRefreshGeneration) {
-        ThreatFeedRuntime.currentFeed(context)
-    }
-    val threatFeedStatus = remember(context, threatIntelRefreshGeneration) {
-        ThreatFeedRuntime.status(context)
-    }
-    val currentContentRules = remember(context, threatIntelRefreshGeneration) {
-        ContentRuleBundleRuntime.current(context)
-    }
-    val contentRuleState = remember(context, threatIntelRefreshGeneration) {
-        ContentRuleBundleRuntime.state(context)
-    }
-    val nowEpochSeconds = System.currentTimeMillis() / 1000L
-    val activeHashCount = currentThreatFeed?.indicators?.values
-        ?.count { it.expiresAtEpochSeconds > nowEpochSeconds } ?: 0
-    val networkIocCount = currentThreatFeed?.networkIndicators?.size ?: 0
-    val feedReady = currentThreatFeed != null &&
-        threatFeedStatus.freshness == ThreatFeedFreshness.UP_TO_DATE &&
-        activeHashCount > 0
-    val rulesReady = currentContentRules != null &&
-        contentRuleState == ContentRuleBundleState.CURRENT
-    val threatIntelReady = feedReady && rulesReady && currentThreatFeed?.truncated != true
-    val threatIntelLabel = when {
-        currentThreatFeed?.truncated == true -> tr(fa, "ناقص", "Incomplete")
-        threatFeedStatus.freshness == ThreatFeedFreshness.STALE -> tr(fa, "منقضی", "Stale")
-        currentThreatFeed != null && activeHashCount == 0 -> tr(fa, "هش فعال ندارد", "No active file hashes")
-        threatIntelReady -> tr(fa, "فعال", "Ready")
-        !feedReady -> tr(fa, "فید معتبر موجود نیست", "No valid hash feed")
-        else -> tr(fa, "قواعد محتوایی موجود نیست", "Content rules unavailable")
-    }
-    val ruleCount = currentContentRules?.rules?.size ?: 0
-    val feedVersion = currentThreatFeed?.version
-    val ruleVersion = currentContentRules?.version
-    val threatIntelDetail = tr(
-        fa,
-        "هش $activeHashCount · منابع: ${currentThreatFeed?.sourceCounts?.toSortedMap()?.entries?.joinToString(", ") { it.key + ":" + it.value }.orEmpty()} · قواعد: $ruleCount",
-        "$activeHashCount active hashes · sources: ${currentThreatFeed?.sourceCounts?.toSortedMap()?.entries?.joinToString(", ") { it.key + ":" + it.value }.orEmpty()} · rules: $ruleCount"
-    )
-    Column(verticalArrangement = Arrangement.spacedBy(23.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                EyebrowLabel(tr(fa, "AL AI  /  مرکز فرماندهی", "AL AI  /  SECURITY COMMAND"))
-                StatusBadge(
-                    text = tr(fa, "نسخه ${BuildConfig.VERSION_NAME}", "VERSION ${BuildConfig.VERSION_NAME}"),
-                    tint = TextTertiary
-                )
-            }
-            Text(
-                tr(fa, "نگهبان هوشمند دستگاه", "Your digital guardian"),
-                color = TextPrimary,
-                fontSize = 25.sp,
-                fontWeight = FontWeight.ExtraBold,
-                letterSpacing = (-0.25).sp
-            )
-            Text(
-                tr(fa, "یک نگاه روشن به وضعیت امنیت و ابزارهای دستگاهت", "A clear view of your device security and tools"),
-                color = TextSecondary,
-                fontSize = 12.sp
+    // The home screen follows the user's approved reference layout. Keep the
+    // top brand, full-bleed guardian artwork, scan status, two primary actions,
+    // four shortcuts and version footer in this order.
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        HomeBrandIdentity(fa = fa)
+
+        Image(
+            painter = painterResource(id = R.drawable.guardian_earth_hero),
+            contentDescription = tr(fa, "ربات نگهبان در برابر کره زمین", "Guardian robot in front of planet Earth"),
+            contentScale = ContentScale.FillBounds,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(232.dp)
+        )
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp)
+                .offset(y = (-5).dp)
+        ) {
+            HomeSafetyStatusCard(
+                fa = fa,
+                scanning = scanning,
+                report = batchReport,
+                onOpenScan = onOpenScan
             )
         }
 
-        HeroSecurityCard(
-            fa = fa,
-            scanning = scanning,
-            report = batchReport,
-            onOpenScan = onOpenScan,
-            onScan = onFileScan,
-            onApk = onApkScan
-        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Button(
+                onClick = onFileScan,
+                enabled = !scanning,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(70.dp)
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(Color(0xFFEBD7FF), Color(0xFFC28AFF), Color(0xFF8A36E8))
+                        ),
+                        RoundedCornerShape(23.dp)
+                    ),
+                shape = RoundedCornerShape(23.dp),
+                contentPadding = PaddingValues(horizontal = 20.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color.Transparent,
+                    contentColor = Color(0xFF2D1248),
+                    disabledContainerColor = Color(0xFF714B91),
+                    disabledContentColor = Color(0xFFE8D8F8)
+                ),
+                elevation = ButtonDefaults.buttonElevation(
+                    defaultElevation = 0.dp,
+                    pressedElevation = 0.dp,
+                    disabledElevation = 0.dp
+                )
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconArt("lightning", tint = Color(0xFF4F1C82), size = 34.dp)
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            if (scanning) tr(fa, "در حال اسکن…", "Scanning…") else tr(fa, "اسکن سریع", "Quick scan"),
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        Text(
+                            tr(fa, "بررسی سریع فایل‌ها و برنامه‌ها", "Quick check of files and apps"),
+                            fontSize = 10.sp,
+                            color = Color(0xFF4B2769)
+                        )
+                    }
+                    IconArt("chevron", tint = Color(0xFF4F1C82), size = 30.dp)
+                }
+            }
+
+            OutlinedButton(
+                onClick = onApkScan,
+                enabled = !scanning,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(64.dp),
+                shape = RoundedCornerShape(22.dp),
+                contentPadding = PaddingValues(horizontal = 20.dp),
+                border = androidx.compose.foundation.BorderStroke(
+                    1.4.dp,
+                    Color(0xFFD8B6FF).copy(alpha = 0.56f)
+                ),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = Color(0xFF170D2B).copy(alpha = 0.30f),
+                    contentColor = Color(0xFFF0E1FF),
+                    disabledContentColor = TextTertiary
+                )
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconArt("search", tint = Color(0xFFDAB8FF), size = 33.dp)
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(tr(fa, "اسکن عمیق", "Deep scan"), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            tr(fa, "تحلیل گسترده‌تر حافظه و برنامه‌ها", "Broader storage and app analysis"),
+                            fontSize = 10.sp,
+                            color = TextSecondary
+                        )
+                    }
+                    IconArt("chevron", tint = Color(0xFFDAB8FF), size = 30.dp)
+                }
+            }
+        }
 
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(9.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             DashboardShortcutCard(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).height(91.dp),
                 icon = "scan",
                 label = tr(fa, "گزارش‌ها", "Reports"),
                 onClick = onOpenScan
             )
             DashboardShortcutCard(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).height(91.dp),
                 icon = "shield",
                 label = tr(fa, "محافظت هوشمند", "Smart guard"),
                 onClick = onOpenTools
             )
             DashboardShortcutCard(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).height(91.dp),
                 icon = "lock",
                 label = tr(fa, "قرنطینه", "Quarantine"),
-                onClick = onOpenScan
+                onClick = onOpenVault
             )
             DashboardShortcutCard(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).height(91.dp),
                 icon = "settings",
                 label = tr(fa, "تنظیمات", "Settings"),
                 onClick = onOpenSettings
             )
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            SectionTitle(
-                title = tr(fa, "وضعیت لایه‌های امنیتی", "Security layers"),
-                detail = tr(fa, "وضعیت واقعی قابلیت‌های فعال", "Live status of implemented capabilities")
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                StatusCard(
-                    modifier = Modifier.weight(1f),
-                    icon = "scan",
-                    title = tr(fa, "موتور اسکن", "Scan engine"),
-                    value = tr(fa, "آماده", "Ready"),
-                    detail = tr(fa, "تحلیل محلی فایل‌ها", "On-device file analysis"),
-                    tint = BrandTeal
-                )
-                StatusCard(
-                    modifier = Modifier.weight(1f),
-                    icon = "database",
-                    title = tr(fa, "بانک تهدید", "Threat intelligence"),
-                    value = threatIntelLabel,
-                    detail = threatIntelDetail,
-                    tint = if (threatIntelReady) ColorSuccess else ColorWarning
-                )
+        HomeVersionFooter(fa = fa)
+    }
+}
+
+@Composable
+private fun HomeTopBar(
+    onMenu: () -> Unit,
+    onStore: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 22.dp, end = 22.dp, top = 7.dp, bottom = 5.dp)
+            .height(49.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        HomeHeaderAction(icon = "crown", onClick = onStore)
+        HomeHeaderAction(onClick = onMenu, menu = true)
+    }
+}
+
+@Composable
+private fun HomeHeaderAction(
+    icon: String? = null,
+    menu: Boolean = false,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .size(48.dp)
+            .background(Color(0xFF1B102D).copy(alpha = 0.72f), RoundedCornerShape(17.dp))
+            .border(1.dp, Color(0xFFB77AFF).copy(alpha = 0.30f), RoundedCornerShape(17.dp))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        if (menu) {
+            Canvas(Modifier.size(25.dp)) {
+                val stroke = 1.8.dp.toPx()
+                listOf(5f, 12f, 19f).forEach { y ->
+                    drawLine(
+                        color = Color(0xFFD7B5FF),
+                        start = Offset(2.dp.toPx(), y.dp.toPx()),
+                        end = Offset(size.width - 2.dp.toPx(), y.dp.toPx()),
+                        strokeWidth = stroke,
+                        cap = StrokeCap.Round
+                    )
+                }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                StatusCard(
-                    modifier = Modifier.weight(1f),
-                    icon = "activity",
-                    title = tr(fa, "محافظت بلادرنگ", "Real-time guard"),
-                    value = if (protectionEnabled) tr(fa, "فعال", "Active") else tr(fa, "غیرفعال", "Inactive"),
-                    detail = if (protectionEnabled) {
-                        tr(fa, "پایش فایل‌های قابل‌دسترسی و نصب برنامه‌ها", "Monitoring accessible files and app installs")
-                    } else {
-                        tr(fa, "برای فعال‌سازی به ابزار امنیتی برو", "Enable it from the security toolkit")
-                    },
-                    tint = if (protectionEnabled) ColorSuccess else ColorWarning
-                )
-                StatusCard(
-                    modifier = Modifier.weight(1f),
-                    icon = "lock",
-                    title = tr(fa, "حریم خصوصی", "Privacy"),
-                    value = tr(fa, "محلی", "On-device"),
-                    detail = tr(fa, "بدون آپلود محتوای فایل", "File contents stay local"),
-                    tint = ColorSuccess
-                )
-            }
+        } else {
+            IconArt(icon.orEmpty(), tint = Color(0xFFD7A1FF), size = 32.dp)
         }
+    }
+}
 
-        if (result != null) {
-            RecentScanCard(fa = fa, result = result, onClick = onOpenScan)
+@Composable
+private fun HomeBrandIdentity(fa: Boolean) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp, bottom = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(66.dp)
+                .background(
+                    Brush.linearGradient(
+                        listOf(Color(0xFFE3C0FF), Color(0xFFAA5CFA), Color(0xFF6426B9))
+                    ),
+                    RoundedCornerShape(23.dp)
+                )
+                .border(1.dp, Color.White.copy(alpha = 0.23f), RoundedCornerShape(23.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            EnergyShieldMark(Modifier.size(42.dp))
         }
-
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            SectionTitle(
-                title = tr(fa, "راه‌های شروع", "Start a scan"),
-                detail = tr(fa, "بدون انتخاب دستی پوشه", "No manual folder selection")
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                QuickActionCard(
-                    modifier = Modifier.weight(1f),
-                    icon = "file",
-                    title = tr(fa, "اسکن سریع", "Quick scan"),
-                    caption = tr(fa, "برنامه‌ها و پوشه‌های پرخطر", "Apps + high-risk folders"),
-                    onClick = onFileScan
-                )
-                QuickActionCard(
-                    modifier = Modifier.weight(1f),
-                    icon = "apk",
-                    title = tr(fa, "اسکن عمیق", "Deep scan"),
-                    caption = tr(fa, "پوشش گسترده‌تر", "Broader coverage"),
-                    onClick = onApkScan
-                )
-            }
-        }
-
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            SectionTitle(
-                title = tr(fa, "ابزارهای نگهبان", "Guardian toolkit"),
-                detail = tr(fa, "ماژول‌های فعلی و در حال توسعه", "Available and upcoming modules"),
-                action = tr(fa, "همه ابزارها", "All tools"),
-                onAction = onOpenTools
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                MiniFeatureCard(
-                    modifier = Modifier.weight(1f),
-                    icon = "lock",
-                    title = tr(fa, "قرنطینه امن", "Secure quarantine"),
-                    subtitle = tr(fa, "نسخه رمزنگاری‌شده", "Encrypted copy"),
-                    status = tr(fa, "پایه‌ای", "Basic"),
-                    tint = BrandTeal
-                )
-                MiniFeatureCard(
-                    modifier = Modifier.weight(1f),
-                    icon = "shield",
-                    title = tr(fa, "تحلیل APK", "APK analysis"),
-                    subtitle = tr(fa, "بررسی ایستای برنامه", "Static app inspection"),
-                    status = tr(fa, "در توسعه", "In progress"),
-                    tint = ColorWarning
-                )
-            }
-        }
-
-        StorePromoCard(fa = fa, onClick = onOpenStore)
-
-        InfoBanner(
-            title = tr(fa, "شفافیت در گزارش امنیت", "Transparent security reporting"),
-            body = tr(
-                fa,
-                "اسکن فقط فایل‌ها و مسیرهایی را بررسی می‌کند که Android در اختیار برنامه می‌گذارد. داده خصوصی برنامه‌های دیگر و پوشه‌های Android/data و Android/obb قابل‌دسترسی نیستند. نتیجه «بدون نشانگر شناخته‌شده» تضمین پاک بودن فایل نیست.",
-                "Scans only inspect files and locations Android makes accessible. Other apps' private data and Android/data or Android/obb remain blocked. “No known indicator” does not guarantee a file is safe."
-            ),
-            warning = true
+        Text(
+            "ANTIVIRUS AL AI",
+            color = TextPrimary,
+            fontSize = 23.sp,
+            fontWeight = FontWeight.ExtraBold,
+            letterSpacing = 0.3.sp
         )
+        Text(
+            tr(fa, "امنیت هوشمند • همیشه همراه شما", "Smart security • Always with you"),
+            color = TextSecondary,
+            fontSize = 11.sp
+        )
+    }
+}
+
+@Composable
+private fun HomeVersionFooter(fa: Boolean) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 18.dp, vertical = 9.dp),
+        verticalArrangement = Arrangement.spacedBy(15.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(Modifier.weight(1f).height(1.dp).background(Color(0xFF8F42D8).copy(alpha = 0.70f)))
+            Text(
+                "ANTIVIRUS AL AI",
+                color = Color(0xFFB678F2),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = 1.1.sp
+            )
+            Box(Modifier.weight(1f).height(1.dp).background(Color(0xFF8F42D8).copy(alpha = 0.70f)))
+        }
+        Text(
+            tr(fa, "نسخه آزمایشی ${BuildConfig.VERSION_NAME}  •  Antivirus AL AI", "Test version ${BuildConfig.VERSION_NAME}  •  Antivirus AL AI"),
+            color = TextTertiary,
+            fontSize = 10.sp
+        )
+    }
+}
+
+@Composable
+private fun HomeNavigationDialog(
+    fa: Boolean,
+    onDismiss: () -> Unit,
+    onSelect: (MainTab) -> Unit,
+    onLanguageChange: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = SurfaceRaised,
+        title = { Text(tr(fa, "منوی اصلی", "Main menu"), color = TextPrimary, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                HomeMenuItem("scan", tr(fa, "اسکن و گزارش‌ها", "Scan and reports")) { onSelect(MainTab.SCAN) }
+                HomeMenuItem("tools", tr(fa, "ابزارهای امنیتی", "Security tools")) { onSelect(MainTab.TOOLS) }
+                HomeMenuItem("store", tr(fa, "فروشگاه", "Store")) { onSelect(MainTab.STORE) }
+                HomeMenuItem("lock", tr(fa, "قرنطینه", "Quarantine")) { onSelect(MainTab.VAULT) }
+                HomeMenuItem("clean", tr(fa, "پاکسازی", "Cleaner")) { onSelect(MainTab.CLEANER) }
+                HomeMenuItem("settings", tr(fa, "تنظیمات", "Settings")) { onSelect(MainTab.SETTINGS) }
+                HomeMenuItem("globe", tr(fa, "تغییر زبان / Language", "Language / تغییر زبان"), onLanguageChange)
+            }
+        },
+        confirmButton = {
+            OutlinedButton(onClick = onDismiss) {
+                Text(tr(fa, "بستن", "Close"), color = TextPrimary)
+            }
+        }
+    )
+}
+
+@Composable
+private fun HomeMenuItem(
+    icon: String,
+    label: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Color(0xFF2A1A40), RoundedCornerShape(13.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 13.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        IconArt(icon, tint = BrandTeal, size = 20.dp)
+        Text(label, color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -2073,14 +2214,14 @@ private fun DashboardShortcutCard(
                 Brush.verticalGradient(
                     listOf(Color(0xFF35165B), Color(0xFF1B102F))
                 ),
-                RoundedCornerShape(17.dp)
+                RoundedCornerShape(20.dp)
             )
-            .border(1.dp, Color(0xFFB77AFF).copy(alpha = 0.24f), RoundedCornerShape(17.dp))
-            .padding(horizontal = 4.dp, vertical = 12.dp),
+            .border(1.dp, Color(0xFFB77AFF).copy(alpha = 0.30f), RoundedCornerShape(20.dp))
+            .padding(horizontal = 3.dp, vertical = 11.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        IconArt(icon, tint = Color(0xFFD8B6FF), size = 22.dp)
+        IconArt(icon, tint = Color(0xFFD8B6FF), size = 34.dp)
         Text(
             label,
             color = Color(0xFFE8D8FA),
