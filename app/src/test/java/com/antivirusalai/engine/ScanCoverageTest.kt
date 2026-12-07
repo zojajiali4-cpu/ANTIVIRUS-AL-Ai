@@ -157,6 +157,31 @@ class ScanCoverageTest {
         assertFalse(unavailable.fullScanCoverage)
     }
     @Test
+    fun discoveredTargetsAndSkippedFilesAreNeverReportedAsSuspiciousFindings() {
+        val report = FolderScanReport(
+            items = emptyList(),
+            failures = emptyList(),
+            discoveredFiles = 1_500,
+            skippedFiles = 1_450,
+            truncated = false,
+            scannedCountOverride = 50,
+            suspiciousCountOverride = 0,
+            unknownCountOverride = 0,
+            matchedCountOverride = 0,
+            coverageMatrix = listOf(
+                ScanCoverageCell("APK", ScanVerdict.NO_KNOWN_INDICATOR, 50)
+            )
+        )
+
+        assertEquals(1_500, report.discoveredFiles)
+        assertEquals(50, report.scannedCount)
+        assertEquals(1_450, report.skippedFiles)
+        assertEquals(0, report.suspiciousCount)
+        assertEquals(0, report.knownMalwareCount)
+        assertEquals(100, report.completionPercent)
+    }
+
+    @Test
     fun aggregatesEveryScannedResultByNormalizedFormatAndVerdict() {
         val accumulator = ScanCoverageAccumulator()
         accumulator.record(result("apk", "application/vnd.android.package-archive", ScanVerdict.KNOWN_MALWARE))
