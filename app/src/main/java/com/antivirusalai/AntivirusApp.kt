@@ -1526,14 +1526,12 @@ private fun HeroSecurityCard(
                         style = Stroke(width = 1.1f))
                 }
 
-                Image(
-                    painter = painterResource(id = R.drawable.guardian_robot),
-                    contentDescription = tr(fa, "ربات دکتر هوش مصنوعی", "AI doctor robot"),
+                GuardianRobotArtwork(
+                    fa = fa,
                     modifier = Modifier
                         .align(Alignment.Center)
                         .padding(top = 13.dp)
-                        .size(width = 174.dp, height = 188.dp),
-                    contentScale = ContentScale.Fit
+                        .size(width = 174.dp, height = 188.dp)
                 )
             }
 
@@ -2464,10 +2462,8 @@ private fun ScanPictureInPicturePreview(
                 cornerRadius = CornerRadius(18.dp.toPx())
             )
         }
-        Image(
-            painter = painterResource(id = R.drawable.guardian_robot),
-            contentDescription = tr(fa, "دکتر هوش مصنوعی در حال اسکن", "AI doctor scanning"),
-            contentScale = ContentScale.Fit,
+        GuardianRobotArtwork(
+            fa = fa,
             modifier = Modifier.align(Alignment.CenterEnd)
                 .fillMaxHeight(0.94f).width(116.dp).alpha(0.96f)
         )
