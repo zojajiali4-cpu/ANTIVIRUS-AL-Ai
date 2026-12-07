@@ -188,7 +188,8 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
     }
     val accessGranted = billingUiState.entitled &&
         (billingUiState.expiresAtEpochMillis?.let { it > System.currentTimeMillis() } == true)
-    val displayedTab = if (accessGranted) activeTab else MainTab.STORE.key
+    // Keep the full application shell visible; entitlement is checked at protected actions.
+    val displayedTab = activeTab
     var scanning by remember { mutableStateOf(false) }
     var quarantining by remember { mutableStateOf(false) }
     var showQuarantineConfirmation by remember { mutableStateOf(false) }
@@ -272,7 +273,9 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
     }
 
     val toggleProtection: (Boolean) -> Unit = { enabled ->
-        if (!enabled) {
+        if (enabled && !accessGranted) {
+            activeTab = MainTab.STORE.key
+        } else if (!enabled) {
             performProtectionToggle(false)
         } else if (!appInventoryConsent) {
             pendingInventoryConsentAction = AppInventoryConsentAction.PROTECTION
@@ -359,6 +362,12 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
     }
 
     val executeDeviceScan: (Boolean) -> Unit = { deep ->
+        if (!accessGranted) {
+            scanning = false
+            ScanRuntime.isActive = false
+            batchProgress = null
+            activeTab = MainTab.STORE.key
+        } else {
         val startedAt = System.currentTimeMillis()
         scanStartedAtMs = startedAt
         scanElapsedMs = 0L
@@ -398,6 +407,7 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
             batchProgress = null
             errorMessage = error.message
                 ?: tr(fa, "کار پس‌زمینهٔ اسکن شروع نشد.", "The background scan could not be started.")
+        }
         }
     }
 
@@ -449,7 +459,9 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
     }
 
     val launchDeviceScan: (Boolean) -> Unit = { deep ->
-        if (!scanning) {
+        if (!accessGranted) {
+            activeTab = MainTab.STORE.key
+        } else if (!scanning) {
             pendingDeepScan = deep
             if (!appInventoryConsent) {
                 pendingInventoryConsentAction = AppInventoryConsentAction.DEVICE_SCAN
@@ -465,6 +477,9 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
 
     val performQuarantine: () -> Unit = {
         showQuarantineConfirmation = false
+        if (!accessGranted) {
+            activeTab = MainTab.STORE.key
+        } else {
         val uri = selectedUri
         val result = scanResult
         val actionableVerdicts = setOf(
@@ -515,6 +530,7 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
                 }
             }
         }
+        }
     }
 
     CompositionLocalProvider(
@@ -534,7 +550,7 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
             Scaffold(
                 containerColor = AppBackground,
                 bottomBar = {
-                    if (!inPictureInPicture && accessGranted) {
+                    if (!inPictureInPicture) {
                         MainNavigationBar(
                             activeTab = activeTab,
                             fa = fa,
@@ -677,8 +693,8 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
                                 protectionEnabled = protectionEnabled,
                                 onToggleProtection = toggleProtection,
                                 onOpenScan = { activeTab = MainTab.SCAN.key },
-                                onOpenVault = { activeTab = MainTab.VAULT.key },
-                                onOpenCleaner = { activeTab = MainTab.CLEANER.key }
+                                onOpenVault = { activeTab = if (accessGranted) MainTab.VAULT.key else MainTab.STORE.key },
+                                onOpenCleaner = { activeTab = if (accessGranted) MainTab.CLEANER.key else MainTab.STORE.key }
                             )
 
                             MainTab.CLEANER.key -> CleanerScreen(
