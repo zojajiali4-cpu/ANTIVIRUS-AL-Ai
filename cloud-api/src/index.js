@@ -515,10 +515,17 @@ async function fetchBazaarSubscriptionPurchase(env, productId, purchaseToken, no
       !Number.isSafeInteger(initiationMillis) || initiationMillis <= 0 ||
       initiationMillis > expiryMillis) throw Error("BAZAAR_PURCHASE_INVALID");
   const entitled = expiryMillis > nowSeconds * 1000;
+  // Cafe Bazaar's subscription verification resource exposes the initiation
+  // time and next anticipated billing time. A 12-day interval identifies the
+  // configured introductory trial; the expiry timestamp remains authoritative.
+  const configuredTrialMillis = 12 * 24 * 60 * 60 * 1000;
+  const trialToleranceMillis = 60 * 60 * 1000;
+  const isTrial = entitled &&
+    Math.abs((expiryMillis - initiationMillis) - configuredTrialMillis) <= trialToleranceMillis;
   return {
     entitled, state: entitled ? "SUBSCRIPTION_STATE_ACTIVE" : "SUBSCRIPTION_STATE_EXPIRED",
     expiryMillis, initiationMillis, productId, basePlanId: product.basePlanId,
-    isTrial: false, autoRenewing: purchase.autoRenewing === true
+    isTrial, autoRenewing: purchase.autoRenewing === true
   };
 }
 
@@ -832,7 +839,7 @@ export default { async fetch(req,env){
         Math.floor(verified.expiryMillis/1000),verified.autoRenewing?1:0,nowMillis,nowMillis).run();
       const cloudAccessToken=verified.entitled?await issuePlusAccessToken(env,verified,nowSeconds):null;
       return out({ok:true,entitled:verified.entitled,subscriptionState:verified.state,
-        productId:verified.productId,basePlanId:verified.basePlanId,isTrial:false,
+        productId:verified.productId,basePlanId:verified.basePlanId,isTrial:verified.isTrial,
         expiresAtEpochMillis:verified.expiryMillis,autoRenewing:verified.autoRenewing,cloudAccessToken});
     } catch(error) {
       const code=error?.message||"";
