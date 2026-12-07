@@ -22,7 +22,7 @@ from urllib.parse import urlsplit, urlunsplit
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
-from publisher_keyring import match_private_key_to_android
+from publisher_keyring import match_private_key_to_android, read_android_trusted_publisher_keys
 MB_API = "https://mb-api.abuse.ch/api/v1/"
 TF_API = "https://threatfox-api.abuse.ch/api/v1/"
 URLHAUS_EXPORT = "https://urlhaus-api.abuse.ch/v2/files/exports/{}/recent.csv"
@@ -321,7 +321,9 @@ def encode_value(value: str) -> str:
     return base64.urlsafe_b64encode(value.encode()).decode("ascii").rstrip("=")
 
 
-def serialize_feed(entries: list[Indicator], key, key_id: str, version: int, now: int, truncated: bool) -> bytes:
+def serialize_feed(entries: list[Indicator], key, version: int, now: int, truncated: bool, key_id: str | None = None) -> bytes:
+    if key_id is None:
+        key_id = next(iter(read_android_trusted_publisher_keys()))
     expires = now + VALIDITY
     counts = {source: 0 for source in SOURCES}
     for entry in entries:
@@ -418,7 +420,7 @@ def main() -> None:
     version = max(now, previous + 1)
     output = Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_bytes(serialize_feed(entries, key, key_id, version, now, truncated))
+    output.write_bytes(serialize_feed(entries, key, version, now, truncated, key_id))
 
     counts = {source: 0 for source in SOURCES}
     for entry in entries:
