@@ -3697,6 +3697,21 @@ private fun StoreScreen(
         billingState.trialEligible,
         billingState.trialPeriodDays
     )
+    var countdownNowMs by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(billingState.isTrial, billingState.expiresAtEpochMillis) {
+        while (billingState.isTrial && billingState.expiresAtEpochMillis != null) {
+            countdownNowMs = System.currentTimeMillis()
+            delay(60_000L)
+        }
+    }
+    val remainingTrialText = if (billingState.isTrial) {
+        billingState.expiresAtEpochMillis?.let { expiry ->
+            val totalHours = ((expiry - countdownNowMs).coerceAtLeast(0L) + 3_599_999L) / 3_600_000L
+            val days = totalHours / 24L
+            val hours = totalHours % 24L
+            if (fa) "$days روز و $hours ساعت" else "$days days and $hours hours"
+        }
+    } else null
 
     Column(verticalArrangement = Arrangement.spacedBy(15.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -3729,6 +3744,11 @@ private fun StoreScreen(
                 else -> tr(fa, "فعال‌سازی خرید در حال تکمیل است", "Checkout setup is being completed")
             },
             body = when {
+                billingState.entitled && billingState.isTrial -> tr(
+                    fa,
+                    "دورهٔ آزمایشی ۱۲روزه شما " + (remainingTrialText ?: "در حال پایان است") + " دیگر باقی مانده و در " + (expiryText ?: "زمان اعلام‌شده توسط بازار") + " پایان می‌یابد.",
+                    "Your verified 12-day trial has " + (remainingTrialText ?: "no time") + " remaining and ends on " + (expiryText ?: "the date confirmed by Bazaar") + "."
+                )
                 billingState.entitled -> tr(
                     fa,
                     "دسترسی شما تا " + (expiryText ?: "تاریخ تأییدشده توسط بازار") + " معتبر است و از سرور کافه‌بازار تأیید شده است.",
