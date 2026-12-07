@@ -16,6 +16,15 @@ class CloudBillingApiTest {
         assertEquals("quarterly", result.basePlanId)
         assertEquals("alai_plus_quarterly", result.productId)
     }
+    @Test fun displaysA serverVerifiedTrialFlagFromBazaar() {
+        val expiry = System.currentTimeMillis() + 12L * 24L * 60L * 60L * 1000L
+        val token = "eyJ2IjoxLCJhdWQiOiJhbGFpIn0." + "A".repeat(43)
+        val payload = """{"ok":true,"entitled":true,"subscriptionState":"SUBSCRIPTION_STATE_ACTIVE","productId":"alai_plus_monthly","basePlanId":"monthly","isTrial":true,"expiresAtEpochMillis":$expiry,"cloudAccessToken":"$token"}"""
+        val result = CloudBillingApi.parseSubscriptionEntitlementPayload(payload)
+        assertTrue(result.entitled)
+        assertTrue(result.isTrial)
+    }
+
     @Test fun acceptsOpaqueBazaarPurchaseTokenWithoutModifyingIt() {
         val token = "bazaar-purchase-token-123456789012345"
         assertEquals(token, CloudBillingApi.validatePurchaseToken(token))
