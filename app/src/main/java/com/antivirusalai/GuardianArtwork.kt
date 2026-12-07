@@ -12,9 +12,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 
 /**
- * Displays the current AL AI guardian artwork from the app's bundled asset.
- * The Base64 wrapper keeps the generated WebP lossless as a text-only Git file;
- * it is decoded once and then reused as a Compose bitmap painter.
+ * Displays the refreshed AL AI guardian artwork bundled with the app.
+ * Small text segments are joined and decoded once, then reused by Compose.
  */
 @Composable
 internal fun GuardianRobotArtwork(
@@ -23,9 +22,20 @@ internal fun GuardianRobotArtwork(
 ) {
     val context = LocalContext.current
     val painter = remember(context) {
-        val encoded = context.assets.open("guardian_robot.webp.base64")
-            .bufferedReader(Charsets.US_ASCII)
-            .use { it.readText().trim() }
+        val assetParts = listOf(
+            "guardian_robot_00.part",
+            "guardian_robot_01.part",
+            "guardian_robot_02.part",
+            "guardian_robot_03.part",
+            "guardian_robot_04a.part",
+            "guardian_robot_04b.part",
+            "guardian_robot_05.part"
+        )
+        val encoded = assetParts.joinToString(separator = "") { assetName ->
+            context.assets.open(assetName)
+                .bufferedReader(Charsets.US_ASCII)
+                .use { it.readText().trim() }
+        }
         val bytes = Base64.decode(encoded, Base64.DEFAULT)
         val bitmap = requireNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size)) {
             "The bundled AL AI guardian artwork could not be decoded."
