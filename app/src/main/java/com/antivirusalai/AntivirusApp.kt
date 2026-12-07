@@ -408,6 +408,7 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
             batchProgress = null
             errorMessage = error.message
                 ?: tr(fa, "کار پس‌زمینهٔ اسکن شروع نشد.", "The background scan could not be started.")
+        }
     }
 
     val storageSettingsLauncher = rememberLauncherForActivityResult(
