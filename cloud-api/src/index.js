@@ -520,7 +520,9 @@ async function fetchBazaarSubscriptionPurchase(env, productId, purchaseToken, no
   return {
     entitled, state: entitled ? "SUBSCRIPTION_STATE_ACTIVE" : "SUBSCRIPTION_STATE_EXPIRED",
     expiryMillis, initiationMillis, productId, basePlanId: product.basePlanId,
-    isTrial: false, autoRenewing: purchase.autoRenewing === true
+    isTrial: purchase.isTrial === true || purchase.is_trial === true ||
+       purchase.paymentState === 2 || purchase.paymentState === "2",
+     autoRenewing: purchase.autoRenewing === true
   };
 }
 
