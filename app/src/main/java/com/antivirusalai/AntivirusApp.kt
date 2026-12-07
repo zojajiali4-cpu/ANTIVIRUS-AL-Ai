@@ -1432,114 +1432,16 @@ private fun DashboardScreen(
 @Composable
 private fun GuardianEarthScene(
     fa: Boolean,
-    compact: Boolean,
     modifier: Modifier = Modifier
 ) {
-    Box(
-        modifier = modifier.background(
-            Brush.radialGradient(
-                listOf(Color(0xFF132D71), Color(0xFF090D27), Color(0xFF120B21))
-            )
-        )
-    ) {
-        Canvas(Modifier.matchParentSize()) {
-            val w = size.width
-            val h = size.height
-            val center = Offset(w * 0.5f, h * 0.55f)
-            val radius = minOf(w * 0.475f, h * 0.84f)
-            drawCircle(
-                brush = Brush.radialGradient(
-                    listOf(Color(0xFF55B9FF).copy(alpha = 0.34f), Color(0xFF2868E8).copy(alpha = 0.12f), Color.Transparent),
-                    center = center,
-                    radius = radius * 1.48f
-                ),
-                radius = radius * 1.48f,
-                center = center
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(Color(0xFF59C7FF), Color(0xFF1769D0), Color(0xFF082052), Color(0xFF040D2B)),
-                    center = Offset(center.x - radius * 0.30f, center.y - radius * 0.42f),
-                    radius = radius * 1.48f
-                ),
-                radius = radius,
-                center = center
-            )
-            drawCircle(
-                color = Color(0xFF8BD9FF).copy(alpha = 0.82f),
-                radius = radius,
-                center = center,
-                style = Stroke(width = (radius * 0.035f).coerceAtLeast(1.dp.toPx()))
-            )
-            // Stylized continents and coastlines make the planet read as Earth at phone size.
-            val landNorthAmerica = Path().apply {
-                moveTo(center.x - radius * 0.82f, center.y - radius * 0.30f)
-                cubicTo(center.x - radius * 0.66f, center.y - radius * 0.62f, center.x - radius * 0.37f, center.y - radius * 0.70f, center.x - radius * 0.18f, center.y - radius * 0.48f)
-                cubicTo(center.x - radius * 0.23f, center.y - radius * 0.27f, center.x - radius * 0.43f, center.y - radius * 0.21f, center.x - radius * 0.48f, center.y - radius * 0.02f)
-                cubicTo(center.x - radius * 0.62f, center.y + radius * 0.05f, center.x - radius * 0.71f, center.y - radius * 0.08f, center.x - radius * 0.82f, center.y - radius * 0.30f)
-                close()
-            }
-            drawPath(landNorthAmerica, Color(0xFF64B99B).copy(alpha = 0.82f))
-            val landEuropeAfrica = Path().apply {
-                moveTo(center.x + radius * 0.02f, center.y - radius * 0.51f)
-                cubicTo(center.x + radius * 0.24f, center.y - radius * 0.62f, center.x + radius * 0.55f, center.y - radius * 0.47f, center.x + radius * 0.64f, center.y - radius * 0.25f)
-                cubicTo(center.x + radius * 0.52f, center.y - radius * 0.08f, center.x + radius * 0.33f, center.y - radius * 0.12f, center.x + radius * 0.25f, center.y + radius * 0.02f)
-                cubicTo(center.x + radius * 0.18f, center.y + radius * 0.25f, center.x + radius * 0.17f, center.y + radius * 0.54f, center.x - radius * 0.02f, center.y + radius * 0.59f)
-                cubicTo(center.x - radius * 0.19f, center.y + radius * 0.35f, center.x - radius * 0.15f, center.y + radius * 0.13f, center.x - radius * 0.04f, center.y - radius * 0.02f)
-                cubicTo(center.x - radius * 0.13f, center.y - radius * 0.19f, center.x - radius * 0.07f, center.y - radius * 0.39f, center.x + radius * 0.02f, center.y - radius * 0.51f)
-                close()
-            }
-            drawPath(landEuropeAfrica, Color(0xFF79C99C).copy(alpha = 0.80f))
-            val landAsia = Path().apply {
-                moveTo(center.x + radius * 0.28f, center.y - radius * 0.49f)
-                cubicTo(center.x + radius * 0.55f, center.y - radius * 0.58f, center.x * 0f + center.x + radius * 0.84f, center.y - radius * 0.30f, center.x + radius * 0.84f, center.y - radius * 0.06f)
-                cubicTo(center.x + radius * 0.69f, center.y + radius * 0.02f, center.x + radius * 0.54f, center.y - radius * 0.12f, center.x + radius * 0.44f, center.y - radius * 0.27f)
-                close()
-            }
-            drawPath(landAsia, Color(0xFF7EC79A).copy(alpha = 0.72f))
-            // Latitude/longitude glows and the orbital shield path remain behind the robot.
-            drawOval(
-                color = Color(0xFFB8E9FF).copy(alpha = 0.20f),
-                topLeft = Offset(center.x - radius * 0.98f, center.y - radius * 0.28f),
-                size = Size(radius * 1.96f, radius * 0.56f),
-                style = Stroke(width = (radius * 0.018f).coerceAtLeast(1.dp.toPx()))
-            )
-            drawOval(
-                color = Color(0xFFB8E9FF).copy(alpha = 0.16f),
-                topLeft = Offset(center.x - radius * 0.48f, center.y - radius),
-                size = Size(radius * 0.96f, radius * 2f),
-                style = Stroke(width = (radius * 0.014f).coerceAtLeast(1.dp.toPx()))
-            )
-            drawOval(
-                color = Color(0xFFBD8CFF).copy(alpha = 0.62f),
-                topLeft = Offset(center.x - radius * 1.20f, center.y - radius * 0.18f),
-                size = Size(radius * 2.40f, radius * 0.56f),
-                style = Stroke(width = (radius * 0.022f).coerceAtLeast(1.dp.toPx()))
-            )
-            val stars = listOf(
-                Offset(w * 0.10f, h * 0.14f), Offset(w * 0.88f, h * 0.16f),
-                Offset(w * 0.91f, h * 0.78f), Offset(w * 0.15f, h * 0.83f),
-                Offset(w * 0.72f, h * 0.08f), Offset(w * 0.28f, h * 0.07f)
-            )
-            stars.forEachIndexed { index, point ->
-                drawCircle(
-                    Color(0xFFE7D8FF).copy(alpha = if (index % 2 == 0) 0.82f else 0.42f),
-                    radius = if (index % 2 == 0) 1.5.dp.toPx() else 0.9.dp.toPx(),
-                    center = point
-                )
-            }
-        }
-        Image(
-            painter = painterResource(id = R.drawable.guardian_robot),
-            contentDescription = tr(fa, "ربات نگهبان AL AI روی کره زمین", "AL AI guardian robot over Earth"),
-            contentScale = ContentScale.Fit,
-            modifier = Modifier.align(Alignment.Center)
-                .fillMaxHeight(if (compact) 0.98f else 0.94f)
-                .fillMaxWidth(if (compact) 0.97f else 0.66f)
-                .alpha(0.99f)
-        )
-    }
+    Image(
+        painter = painterResource(id = R.drawable.guardian_earth_hero),
+        contentDescription = tr(fa, "زمین و ربات نگهبان هوشمند AL AI", "Earth and the AL AI guardian"),
+        contentScale = ContentScale.Crop,
+        modifier = modifier
+    )
 }
+
 
 @Composable
 private fun HeroSecurityCard(
@@ -1574,7 +1476,6 @@ private fun HeroSecurityCard(
             ) {
                 GuardianEarthScene(
                     fa = fa,
-                    compact = false,
                     modifier = Modifier.matchParentSize()
                 )
                 Box(
@@ -2599,7 +2500,6 @@ private fun ScanPictureInPicturePreview(
         ) {
             GuardianEarthScene(
                 fa = fa,
-                compact = true,
                 modifier = Modifier.fillMaxSize()
             )
         }
