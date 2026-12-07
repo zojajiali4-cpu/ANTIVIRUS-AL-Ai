@@ -100,11 +100,11 @@ jobs:
             exit 1
           fi
           mkdir -p artifacts
-          cp "$AAB" artifacts/ANTIVIRUS-AL-AI-v0.3.0-publisher-signed.aab
+          cp "$AAB" artifacts/ANTIVIRUS-AL-AI-v0.4.0-publisher-signed.aab
           {
             echo "app=ANTIVIRUS AL AI"
-            echo "version=0.3.0"
-            echo "version_code=3"
+            echo "version=0.4.0"
+            echo "version_code=4"
             echo "commit=$GITHUB_SHA"
             echo "aab_sha256=$(sha256sum "$AAB" | cut -d ' ' -f 1)"
             echo "publisher_certificate_sha256=$actual"
@@ -114,7 +114,7 @@ jobs:
       - name: Upload verified publisher-signed AAB
         uses: actions/upload-artifact@v4
         with:
-          name: antivirus-al-ai-v0.3.0-publisher-signed-aab
+          name: antivirus-al-ai-v0.4.0-publisher-signed-aab
           path: artifacts/*
           if-no-files-found: error
           retention-days: 14
