@@ -812,7 +812,9 @@ test("Cafe Bazaar subscription verification checks exact SKU and expiry, stores 
 test("Cafe Bazaar trial status is exposed only when the verified API reports a trial state", async () => {
   const env = bazaarBillingEnvironment();
   const purchaseToken = "bazaar-trial-purchase-token-123456";
-  const response = await withBazaarApi(bazaarSubscriptionFixture({ paymentState: 2 }), async () =>
+  const trialPurchase = bazaarSubscriptionFixture();
+  trialPurchase.paymentState = 2;
+  const response = await withBazaarApi(trialPurchase, async () =>
     await worker.fetch(request("/v1/bazaar/subscription/verify", {
       productId: "alai_plus_monthly", purchaseToken
     }), env)
