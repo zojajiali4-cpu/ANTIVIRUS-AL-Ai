@@ -11,13 +11,11 @@ import sys
 import time
 from pathlib import Path
 
+from publisher_keyring import match_private_key_to_android
+
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
-PUBLIC_KEY_B64 = (
-    "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAER2XlnuJWF1RprDGwOJMHc13H3ivIeku19Bl/PFRh7n26WAMsY83+G8UuKfDCwpvT1Yj4v0kqkDlhau7Q14IhnQ=="
-)
-KEY_ID = "alai-release-2026b"
 HEADER = "ALAI-CONTENT-RULES/2"
 MAX_RULES = 511
 MAX_PATTERN = 256
@@ -50,12 +48,11 @@ def load_private_key(raw: str):
         fail("ALAI_FEED_SIGNING_KEY_PEM is invalid: " + str(exc))
     if not isinstance(key, ec.EllipticCurvePrivateKey) or not isinstance(key.curve, ec.SECP256R1):
         fail("Signing key must be ECDSA P-256.")
-    derived = key.public_key().public_bytes(
-        serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo
-    )
-    if base64.b64encode(derived).decode("ascii") != PUBLIC_KEY_B64:
-        fail("Private key does not match the public key pinned in the Android app.")
-    return key
+    try:
+        key_id = match_private_key_to_android(key)
+    except ValueError as exc:
+        fail(str(exc))
+    return key, key_id
 
 
 def validate_group_metadata(rules: list[dict]) -> None:
@@ -137,11 +134,11 @@ def read_rules(path: Path) -> list[dict]:
     return rules
 
 
-def serialize_bundle(rules: list[dict], key, version: int, now: int) -> bytes:
+def serialize_bundle(rules: list[dict], key, key_id: str, version: int, now: int) -> bytes:
     validate_group_metadata(rules)
     expires = now + VALIDITY
     lines = [
-        HEADER, "key_id=" + KEY_ID, "version=" + str(version),
+        HEADER, "key_id=" + key_id, "version=" + str(version),
         "issued_at=" + str(now), "expires_at=" + str(expires),
     ]
     for rule in rules:
@@ -170,9 +167,9 @@ def main() -> None:
     raw_key = os.environ.get("ALAI_FEED_SIGNING_KEY_PEM", "")
     if not raw_key:
         fail("Missing ALAI_FEED_SIGNING_KEY_PEM secret.")
-    key = load_private_key(raw_key)
+    key, key_id = load_private_key(raw_key)
     if args.check_key_only:
-        print("Signing key matches pinned Android public key; no rule bundle generated.")
+        print(f"Signing key matches Android-pinned key ID {key_id}; no rule bundle generated.")
         return
     if os.environ.get("ALAI_CONTENT_RULES_REVIEWED", "").lower() != "true":
         fail("ALAI_CONTENT_RULES_REVIEWED=true is required after manual rule review.")
@@ -190,7 +187,7 @@ def main() -> None:
             fail("Could not read prior rule version: " + str(exc))
     version = max(now, previous + 1)
     rules = read_rules(Path(args.input))
-    bundle = serialize_bundle(rules, key, version, now)
+    bundle = serialize_bundle(rules, key, key_id, version, now)
     output = Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_bytes(bundle)
