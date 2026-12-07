@@ -630,7 +630,8 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
                         ScanPictureInPicturePreview(
                             fa = fa,
                             progress = scanProgress,
-                            scanning = scanning
+                            scanning = scanning,
+                            total = scanTotal
                         )
                     } else {
                     Column(
@@ -1459,82 +1460,25 @@ private fun HeroSecurityCard(
                     .fillMaxWidth()
                     .height(250.dp)
             ) {
-                Canvas(Modifier.matchParentSize()) {
-                    val w = size.width
-                    val h = size.height
-                    val center = Offset(w * 0.50f, h * 0.52f)
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            listOf(
-                                Color(0xFFE4C0FF).copy(alpha = 0.30f),
-                                Color(0xFFA35BEF).copy(alpha = 0.16f),
-                                Color(0xFF5E2A92).copy(alpha = 0.05f),
-                                Color.Transparent
-                            ),
-                            center = center,
-                            radius = h * 0.76f
-                        ),
-                        radius = h * 0.76f,
-                        center = center
-                    )
-                    // Layered orbital rings behind the guardian.
-                    listOf(0.79f, 0.66f, 0.54f).forEachIndexed { index, factor ->
-                        drawCircle(
-                            color = Color(0xFFD8B5FF).copy(alpha = 0.15f - index * 0.025f),
-                            radius = h * factor,
-                            center = center,
-                            style = Stroke(width = if (index == 0) 1.15f else 0.8f)
-                        )
-                    }
-                    val orbit = Path().apply {
-                        moveTo(w * 0.04f, h * 0.62f)
-                        cubicTo(w * 0.26f, h * 0.02f, w * 0.78f, h * 0.06f, w * 0.97f, h * 0.60f)
-                    }
-                    drawPath(orbit, Color(0xFFC69BFF).copy(alpha = 0.30f),
-                        style = Stroke(width = 1.35f))
-                    val orbit2 = Path().apply {
-                        moveTo(w * 0.10f, h * 0.38f)
-                        cubicTo(w * 0.35f, h * 0.94f, w * 0.78f, h * 0.98f, w * 0.91f, h * 0.37f)
-                    }
-                    drawPath(orbit2, Color(0xFF9B67D6).copy(alpha = 0.20f),
-                        style = Stroke(width = 1f))
-                    val stars = listOf(
-                        Offset(w * 0.14f, h * 0.32f), Offset(w * 0.24f, h * 0.15f),
-                        Offset(w * 0.80f, h * 0.20f), Offset(w * 0.90f, h * 0.52f),
-                        Offset(w * 0.18f, h * 0.73f), Offset(w * 0.77f, h * 0.77f),
-                        Offset(w * 0.37f, h * 0.12f), Offset(w * 0.63f, h * 0.87f)
-                    )
-                    stars.forEachIndexed { index, point ->
-                        drawCircle(
-                            Color(0xFFF1DFFF).copy(alpha = if (index % 3 == 0) 0.74f else 0.34f),
-                            radius = if (index % 3 == 0) 2.3f else 1.25f,
-                            center = point
-                        )
-                    }
-                    // A subtle faceted shield silhouette gives the scene a focal halo.
-                    val haloShield = Path().apply {
-                        moveTo(w * 0.50f, h * 0.08f)
-                        lineTo(w * 0.75f, h * 0.18f)
-                        lineTo(w * 0.72f, h * 0.54f)
-                        cubicTo(w * 0.68f, h * 0.77f, w * 0.56f, h * 0.88f, w * 0.50f, h * 0.92f)
-                        cubicTo(w * 0.44f, h * 0.88f, w * 0.32f, h * 0.77f, w * 0.28f, h * 0.54f)
-                        lineTo(w * 0.25f, h * 0.18f)
-                        close()
-                    }
-                    drawPath(haloShield, Color(0xFFD7B5FF).copy(alpha = 0.055f))
-                    drawPath(haloShield, Color(0xFFE5CEFF).copy(alpha = 0.20f),
-                        style = Stroke(width = 1.1f))
-                }
-
                 Image(
-                    painter = painterResource(id = R.drawable.guardian_robot),
-                    contentDescription = tr(fa, "ربات دکتر هوش مصنوعی", "AI doctor robot"),
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .padding(top = 13.dp)
-                        .size(width = 174.dp, height = 188.dp),
-                    contentScale = ContentScale.Fit
+                    painter = painterResource(id = R.drawable.guardian_earth_hero),
+                    contentDescription = tr(fa, "زمین و نگهبان هوشمند AL AI", "Earth and AL AI guardian"),
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.matchParentSize()
                 )
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .background(
+                            Brush.verticalGradient(
+                                0f to Color.Transparent,
+                                0.68f to Color.Transparent,
+                                1f to Color(0xFF160C28).copy(alpha = 0.28f)
+                            )
+                        )
+                )
+
+
             }
 
             Column(
@@ -2425,10 +2369,83 @@ private fun ScanCenterScreen(
 }
 
 @Composable
+private fun CompactScanProgressRing(
+    progress: Float,
+    scanning: Boolean,
+    hasInventory: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val transition = rememberInfiniteTransition(label = "compact-scan-ring")
+    val rotation by transition.animateFloat(
+        initialValue = -90f,
+        targetValue = 270f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1250, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "compact-scan-ring-rotation"
+    )
+    val bounded = progress.coerceIn(0f, 1f)
+    Box(
+        modifier = modifier
+            .background(Color(0xFF241238).copy(alpha = 0.94f), CircleShape)
+            .border(1.dp, Color(0xFFB77AFF).copy(alpha = 0.28f), CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(Modifier.fillMaxSize().padding(4.dp)) {
+            val stroke = size.minDimension * 0.105f
+            val inset = stroke / 2f
+            val arcSize = Size(size.width - stroke, size.height - stroke)
+            drawArc(
+                color = Color(0xFF6D4A8B).copy(alpha = 0.72f),
+                startAngle = -90f,
+                sweepAngle = 360f,
+                useCenter = false,
+                topLeft = Offset(inset, inset),
+                size = arcSize,
+                style = Stroke(width = stroke, cap = StrokeCap.Round)
+            )
+            if (scanning && !hasInventory) {
+                drawArc(
+                    brush = Brush.sweepGradient(
+                        listOf(Color.Transparent, Color(0xFFE7CBFF), Color(0xFF9B55F4))
+                    ),
+                    startAngle = rotation,
+                    sweepAngle = 112f,
+                    useCenter = false,
+                    topLeft = Offset(inset, inset),
+                    size = arcSize,
+                    style = Stroke(width = stroke, cap = StrokeCap.Round)
+                )
+            } else {
+                drawArc(
+                    brush = Brush.sweepGradient(
+                        listOf(Color(0xFFE8C9FF), Color(0xFFB66CFF), Color(0xFF8B39F5), Color(0xFFE8C9FF))
+                    ),
+                    startAngle = -90f,
+                    sweepAngle = 360f * bounded,
+                    useCenter = false,
+                    topLeft = Offset(inset, inset),
+                    size = arcSize,
+                    style = Stroke(width = stroke, cap = StrokeCap.Round)
+                )
+            }
+        }
+        Text(
+            text = if (scanning && !hasInventory) "…" else "${(bounded * 100f).toInt()}٪",
+            color = Color(0xFFF3E8FF),
+            fontSize = 11.sp,
+            fontWeight = FontWeight.ExtraBold
+        )
+    }
+}
+
+@Composable
 private fun ScanPictureInPicturePreview(
     fa: Boolean,
     progress: Float,
-    scanning: Boolean
+    scanning: Boolean,
+    total: Int
 ) {
     val transition = rememberInfiniteTransition(label = "scan-pip-beam")
     val beamPosition by transition.animateFloat(
@@ -2465,11 +2482,13 @@ private fun ScanPictureInPicturePreview(
             )
         }
         Image(
-            painter = painterResource(id = R.drawable.guardian_robot),
-            contentDescription = tr(fa, "دکتر هوش مصنوعی در حال اسکن", "AI doctor scanning"),
-            contentScale = ContentScale.Fit,
+            painter = painterResource(id = R.drawable.guardian_earth_hero),
+            contentDescription = tr(fa, "نگهبان هوشمند در حال اسکن", "AI guardian scanning"),
+            contentScale = ContentScale.Crop,
             modifier = Modifier.align(Alignment.CenterEnd)
-                .fillMaxHeight(0.94f).width(116.dp).alpha(0.96f)
+                .fillMaxHeight().width(116.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .alpha(0.98f)
         )
         if (scanning) {
             Canvas(Modifier.fillMaxSize()) {
@@ -2497,37 +2516,47 @@ private fun ScanPictureInPicturePreview(
                 )
             }
         }
-        Column(
-            modifier = Modifier.align(Alignment.CenterStart).fillMaxWidth(0.68f)
-                .padding(start = 13.dp, end = 5.dp, top = 9.dp, bottom = 9.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp)
+        Row(
+            modifier = Modifier.align(Alignment.CenterStart)
+                .fillMaxWidth(0.70f)
+                .padding(start = 11.dp, end = 5.dp, top = 9.dp, bottom = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(9.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                Box(Modifier.size(7.dp).background(if (scanning) BrandTeal else ColorSuccess, CircleShape))
+            CompactScanProgressRing(
+                progress = progress,
+                scanning = scanning,
+                hasInventory = total > 0,
+                modifier = Modifier.size(58.dp)
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Box(Modifier.size(7.dp).background(if (scanning) BrandTeal else ColorSuccess, CircleShape))
+                    Text(
+                        tr(fa, if (scanning) "اسکن زنده" else "اسکن تکمیل شد", if (scanning) "LIVE SCAN" else "SCAN COMPLETE"),
+                        color = if (scanning) BrandTeal else ColorSuccess,
+                        fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.5.sp
+                    )
+                }
                 Text(
-                    tr(fa, if (scanning) "اسکن زنده" else "اسکن تکمیل شد", if (scanning) "LIVE SCAN" else "SCAN COMPLETE"),
-                    color = if (scanning) BrandTeal else ColorSuccess,
-                    fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.8.sp
+                    tr(fa, if (scanning) "ربات در حال بررسی است" else "بررسی به پایان رسید",
+                        if (scanning) "Guardian is scanning" else "Scan is complete"),
+                    color = TextPrimary, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    tr(
+                        fa,
+                        if (scanning && total <= 0) "در حال شمارش فایل‌ها…" else if (scanning) "پیشرفت اسکن: $percent٪" else "گزارش آماده است",
+                        if (scanning && total <= 0) "Counting files…" else if (scanning) "Scan progress: $percent%" else "Report ready"
+                    ),
+                    color = TextSecondary, fontSize = 8.sp,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis
                 )
             }
-            Text(
-                tr(fa, if (scanning) "دکتر در حال بررسی است" else "بررسی به پایان رسید",
-                    if (scanning) "Doctor is scanning" else "Scan is complete"),
-                color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                maxLines = 1, overflow = TextOverflow.Ellipsis
-            )
-            Text("$percent%", color = Color(0xFFE7CCFF), fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
-            Text(
-                tr(fa, if (scanning) "در حال بررسی فایل‌های قابل‌دسترسی…" else "گزارش اسکن آماده است",
-                    if (scanning) "Checking accessible files…" else "Scan report is ready"),
-                color = TextSecondary, fontSize = 9.sp,
-                maxLines = 1, overflow = TextOverflow.Ellipsis
-            )
-            LinearProgressIndicator(
-                progress = { progress.coerceIn(0f, 1f) },
-                modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape),
-                color = BrandTeal, trackColor = Color(0xFF593B76)
-            )
         }
     }
 }
@@ -2591,14 +2620,18 @@ private fun BatchScanSummaryCard(
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MetricMini(Modifier.weight(1f), tr(fa, "فایل تحلیل‌شده", "Analyzed files"), report.scannedCount.toString())
+                MetricMini(Modifier.weight(1f), tr(fa, "فایل/جزء فهرست‌شده", "Files/components found"), report.discoveredFiles.toString())
+                MetricMini(Modifier.weight(1f), tr(fa, "فایل تحلیل‌شده", "Files analyzed"), report.scannedCount.toString())
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MetricMini(Modifier.weight(1f), tr(fa, "تهدید/مشکوک واقعی", "Threat/review findings"), report.suspiciousCount.toString())
                 MetricMini(Modifier.weight(1f), tr(fa, "بدافزار شناخته‌شده", "Known malware"), report.knownMalwareCount.toString())
             }
             Text(
                 tr(
                     fa,
-                    "از ${report.discoveredFiles} فایل فهرست‌شده، ${report.scannedCount} فایل تحلیل شد و ${report.skippedFiles} فایل تحلیل‌نشده ثبت شد.",
-                    "Of ${report.discoveredFiles} listed files, ${report.scannedCount} were analyzed and ${report.skippedFiles} were recorded as not analyzed."
+                    "ابتدا ${report.discoveredFiles} فایل/جزء قابل بررسی در محدوده اسکن فهرست شد؛ ${report.scannedCount} فایل واقعاً تحلیل شد، ${report.skippedFiles} مورد تحلیل نشد و ${report.suspiciousCount} مورد تهدید/مشکوک بر پایه شواهد ثبت شد.",
+                    "The scan first inventoried ${report.discoveredFiles} targets in its accessible scope; ${report.scannedCount} files were actually analyzed, ${report.skippedFiles} were not analyzed, and ${report.suspiciousCount} evidence-based threat/review findings were recorded."
                 ),
                 color = TextSecondary,
                 fontSize = 11.sp
