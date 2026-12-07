@@ -121,8 +121,24 @@ async function verifyPublishedFeed(payloadText,env,now){
  const header=lines;
  if(!["ALAI-THREAT-FEED/1","ALAI-THREAT-FEED/2"].includes(header[0])) throw Error("INVALID_FEED_FORMAT");
  const keyId=header[1]?.startsWith("key_id=")?header[1].slice(7):"";
- const publicKeyB64 = keyId === env.FEED_KEY_ID ? env.FEED_PUBLIC_KEY_B64 :
-   keyId === env.FEED_LEGACY_KEY_ID ? env.FEED_LEGACY_PUBLIC_KEY_B64 : null;
+ let trustedPublicKeys = {};
+ if (typeof env.FEED_TRUSTED_KEYS_JSON === "string" && env.FEED_TRUSTED_KEYS_JSON.trim()) {
+   try {
+     const parsed = JSON.parse(env.FEED_TRUSTED_KEYS_JSON);
+     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw Error("invalid keyring");
+     trustedPublicKeys = parsed;
+   } catch {
+     throw Error("INVALID_FEED_KEYRING");
+   }
+ } else {
+   if (typeof env.FEED_KEY_ID === "string" && typeof env.FEED_PUBLIC_KEY_B64 === "string") {
+     trustedPublicKeys[env.FEED_KEY_ID] = env.FEED_PUBLIC_KEY_B64;
+   }
+   if (typeof env.FEED_LEGACY_KEY_ID === "string" && typeof env.FEED_LEGACY_PUBLIC_KEY_B64 === "string") {
+     trustedPublicKeys[env.FEED_LEGACY_KEY_ID] = env.FEED_LEGACY_PUBLIC_KEY_B64;
+   }
+ }
+ const publicKeyB64 = Object.hasOwn(trustedPublicKeys, keyId) ? trustedPublicKeys[keyId] : null;
  if(!KEY_ID.test(keyId)||typeof publicKeyB64!=="string"||!publicKeyB64.length) throw Error("UNTRUSTED_FEED_KEY");
  const parsePositive=(line,prefix)=>{
    if(typeof line!=="string"||!line.startsWith(prefix)) throw Error("INVALID_FEED_FORMAT");
