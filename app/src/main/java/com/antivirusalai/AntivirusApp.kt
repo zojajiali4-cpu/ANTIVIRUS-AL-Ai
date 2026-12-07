@@ -188,12 +188,6 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
     }
     val accessGranted = billingUiState.entitled &&
         (billingUiState.expiresAtEpochMillis?.let { it > System.currentTimeMillis() } == true)
-    // If an entitlement expires while a protected maintenance screen is open, return to the store.
-    LaunchedEffect(accessGranted) {
-        if (!accessGranted && (activeTab == MainTab.CLEANER.key || activeTab == MainTab.VAULT.key)) {
-            activeTab = MainTab.STORE.key
-        }
-    }
     // Keep the full application shell visible; entitlement is checked at protected actions.
     val displayedTab = activeTab
     var scanning by remember { mutableStateOf(false) }
@@ -280,7 +274,11 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
 
     val toggleProtection: (Boolean) -> Unit = { enabled ->
         if (enabled && !accessGranted) {
-            activeTab = MainTab.STORE.key
+            notice = tr(
+                fa,
+                "برای فعال‌کردن محافظت، ابتدا دورهٔ آزمایشی ۱۲روزه یا اشتراک فعال را از فروشگاه فعال کن.",
+                "Activate the 12-day trial or an active subscription from Store to enable protection."
+            )
         } else if (!enabled) {
             performProtectionToggle(false)
         } else if (!appInventoryConsent) {
@@ -372,7 +370,12 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
             scanning = false
             ScanRuntime.isActive = false
             batchProgress = null
-            activeTab = MainTab.STORE.key
+            notice = tr(
+                fa,
+                "برای شروع اسکن، ابتدا دورهٔ آزمایشی ۱۲روزه یا اشتراک فعال را از فروشگاه فعال کن.",
+                "Activate the 12-day trial or an active subscription from Store before starting a scan."
+            )
+            activeTab = MainTab.SCAN.key
         } else {
         val startedAt = System.currentTimeMillis()
         scanStartedAtMs = startedAt
@@ -466,7 +469,12 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
 
     val launchDeviceScan: (Boolean) -> Unit = { deep ->
         if (!accessGranted) {
-            activeTab = MainTab.STORE.key
+            notice = tr(
+                fa,
+                "اسکن پس از فعال‌شدن دورهٔ آزمایشی ۱۲روزه یا اشتراک اجرا می‌شود. از دکمهٔ فروشگاه برای فعال‌سازی استفاده کن.",
+                "Scanning starts after the 12-day trial or an active subscription is activated. Open Store to activate it."
+            )
+            activeTab = MainTab.SCAN.key
         } else if (!scanning) {
             pendingDeepScan = deep
             if (!appInventoryConsent) {
@@ -484,7 +492,12 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
     val performQuarantine: () -> Unit = {
         showQuarantineConfirmation = false
         if (!accessGranted) {
-            activeTab = MainTab.STORE.key
+            notice = tr(
+                fa,
+                "برای قرنطینه‌کردن فایل، ابتدا دورهٔ آزمایشی ۱۲روزه یا اشتراک فعال را از فروشگاه فعال کن.",
+                "Activate the 12-day trial or an active subscription from Store before quarantining files."
+            )
+            activeTab = MainTab.SCAN.key
         } else {
         val uri = selectedUri
         val result = scanResult
@@ -699,8 +712,8 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
                                 protectionEnabled = protectionEnabled,
                                 onToggleProtection = toggleProtection,
                                 onOpenScan = { activeTab = MainTab.SCAN.key },
-                                onOpenVault = { activeTab = if (accessGranted) MainTab.VAULT.key else MainTab.STORE.key },
-                                onOpenCleaner = { activeTab = if (accessGranted) MainTab.CLEANER.key else MainTab.STORE.key }
+                                onOpenVault = { activeTab = MainTab.VAULT.key },
+                                onOpenCleaner = { activeTab = MainTab.CLEANER.key }
                             )
 
                             MainTab.CLEANER.key -> CleanerScreen(
@@ -712,10 +725,20 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
                                 fa = fa,
                                 refreshKey = vaultRefresh,
                                 accessGranted = accessGranted,
-                                onRequireAccess = { activeTab = MainTab.STORE.key },
+                                onRequireAccess = {
+                                    notice = tr(
+                                        fa,
+                                        "برای بازیابی یا حذف مورد قرنطینه، ابتدا دورهٔ آزمایشی ۱۲روزه یا اشتراک فعال را از فروشگاه فعال کن.",
+                                        "Activate the 12-day trial or an active subscription from Store to restore or remove quarantined items."
+                                    )
+                                },
                                 onDelete = { id ->
                                     if (!accessGranted) {
-                                        activeTab = MainTab.STORE.key
+                                        notice = tr(
+                                            fa,
+                                            "برای حذف مورد قرنطینه، ابتدا دورهٔ آزمایشی ۱۲روزه یا اشتراک فعال را از فروشگاه فعال کن.",
+                                            "Activate the 12-day trial or an active subscription from Store before removing quarantined items."
+                                        )
                                         false
                                     } else {
                                         val deleted = QuarantineVault.delete(context.applicationContext, id)

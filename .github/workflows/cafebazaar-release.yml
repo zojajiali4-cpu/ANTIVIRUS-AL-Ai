@@ -1,6 +1,15 @@
 name: CafeBazaar signed release
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "app/**"
+      - "gradle/**"
+      - "gradle.properties"
+      - "build.gradle.kts"
+      - "settings.gradle.kts"
+      - ".github/workflows/cafebazaar-release.yml"
   workflow_dispatch:
     inputs:
       confirmation:
@@ -17,7 +26,7 @@ concurrency:
 
 jobs:
   signed-release:
-    if: ${{ github.ref == 'refs/heads/main' && github.event.inputs.confirmation == 'BUILD_SIGNED_RELEASE' }}
+    if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event.inputs.confirmation == 'BUILD_SIGNED_RELEASE') }}
     runs-on: ubuntu-latest
     environment:
       name: publisher-release

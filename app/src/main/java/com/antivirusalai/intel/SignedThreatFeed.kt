@@ -123,9 +123,9 @@ class EcdsaP256KeyringVerifier(keys: Map<String, PublicKey>) : FeedSignatureVeri
 }
 
 /**
- * Single Android trust anchor shared by the hash-feed and content-rule verifiers.
- * Only this public key is packaged in the app; the matching private key stays in
- * the protected publisher environment.
+ * Android trust anchor shared by the hash-feed and content-rule verifiers.
+ * The active and retained legacy public keys are packaged in the app; matching
+ * private keys stay in the protected publisher environment.
  */
 object ThreatFeedReleaseTrustAnchor {
     const val KEY_ID = "alai-release-2026b"

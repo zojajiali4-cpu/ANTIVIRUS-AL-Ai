@@ -22,10 +22,7 @@ from urllib.parse import urlsplit, urlunsplit
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
-PUBLIC_KEY_B64 = (
-    "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAER2XlnuJWF1RprDGwOJMHc13H3ivIeku19Bl/PFRh7n26WAMsY83+G8UuKfDCwpvT1Yj4v0kqkDlhau7Q14IhnQ=="
-)
-KEY_ID = "alai-release-2026b"
+from publisher_keyring import match_private_key_to_android, read_android_trusted_publisher_keys
 MB_API = "https://mb-api.abuse.ch/api/v1/"
 TF_API = "https://threatfox-api.abuse.ch/api/v1/"
 URLHAUS_EXPORT = "https://urlhaus-api.abuse.ch/v2/files/exports/{}/recent.csv"
@@ -324,14 +321,16 @@ def encode_value(value: str) -> str:
     return base64.urlsafe_b64encode(value.encode()).decode("ascii").rstrip("=")
 
 
-def serialize_feed(entries: list[Indicator], key, version: int, now: int, truncated: bool) -> bytes:
+def serialize_feed(entries: list[Indicator], key, version: int, now: int, truncated: bool, key_id: str | None = None) -> bytes:
+    if key_id is None:
+        key_id = next(iter(read_android_trusted_publisher_keys()))
     expires = now + VALIDITY
     counts = {source: 0 for source in SOURCES}
     for entry in entries:
         for source in entry.sources:
             counts[source] += 1
     lines = [
-        "ALAI-THREAT-FEED/2", "key_id=" + KEY_ID, "version=" + str(version),
+        "ALAI-THREAT-FEED/2", "key_id=" + key_id, "version=" + str(version),
         "issued_at=" + str(now), "expires_at=" + str(expires),
     ]
     for source in sorted(counts):
@@ -358,14 +357,11 @@ def load_private_key(raw: str):
         fail("ALAI_FEED_SIGNING_KEY_PEM is invalid: " + str(exc))
     if not isinstance(key, ec.EllipticCurvePrivateKey) or not isinstance(key.curve, ec.SECP256R1):
         fail("Feed signing key must be ECDSA P-256.")
-    derived = key.public_key().public_bytes(
-        serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo
-    )
-    actual = base64.b64encode(derived).decode()
-    if actual != PUBLIC_KEY_B64:
-        print("Configured public-key SHA-256: " + hashlib.sha256(derived).hexdigest(), file=sys.stderr)
-        fail("Private signing key does not match Android's pinned public key.")
-    return key
+    try:
+        key_id = match_private_key_to_android(key)
+    except ValueError as exc:
+        fail(str(exc))
+    return key, key_id
 
 
 def main() -> None:
@@ -378,9 +374,9 @@ def main() -> None:
     raw_key = os.environ.get("ALAI_FEED_SIGNING_KEY_PEM", "")
     if not raw_key:
         fail("Missing ALAI_FEED_SIGNING_KEY_PEM secret.")
-    key = load_private_key(raw_key)
+    key, key_id = load_private_key(raw_key)
     if args.check_key_only:
-        print("Signing key matches. No provider was contacted; no feed generated.")
+        print(f"Signing key matches Android-pinned key ID {key_id}. No provider was contacted; no feed generated.")
         return
 
     abusech_ok = os.environ.get("ALAI_ABUSECH_COMMERCIAL_USE_APPROVED", "").lower() == "true"
@@ -424,7 +420,7 @@ def main() -> None:
     version = max(now, previous + 1)
     output = Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_bytes(serialize_feed(entries, key, version, now, truncated))
+    output.write_bytes(serialize_feed(entries, key, version, now, truncated, key_id))
 
     counts = {source: 0 for source in SOURCES}
     for entry in entries:
