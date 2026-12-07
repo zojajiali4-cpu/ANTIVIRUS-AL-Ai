@@ -175,7 +175,7 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
     val restoredScan = remember(context) { ScanReportStore.load(context.applicationContext) }
     var language by rememberSaveable { mutableStateOf("fa") }
     var activeTab by rememberSaveable { mutableStateOf(MainTab.HOME.key) }
-    // Access is granted only by a server-verified trial or paid subscription.
+    // PLUS entitlement protects paid management features; basic on-device scans remain free.
     LaunchedEffect(billingManager) { billingManager?.connect() }
     LaunchedEffect(activeTab) {
         if (activeTab == MainTab.STORE.key) billingManager?.connect()
@@ -464,10 +464,10 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
         }
     }
 
+    // Quick and deep on-device scans are core free features. They require
+    // Android storage permissions and the user's inventory consent, not PLUS.
     val launchDeviceScan: (Boolean) -> Unit = { deep ->
-        if (!accessGranted) {
-            activeTab = MainTab.STORE.key
-        } else if (!scanning) {
+        if (!scanning) {
             pendingDeepScan = deep
             if (!appInventoryConsent) {
                 pendingInventoryConsentAction = AppInventoryConsentAction.DEVICE_SCAN
