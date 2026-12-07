@@ -10,9 +10,9 @@ val releaseStoreFilePath = providers.environmentVariable("ALAI_RELEASE_STORE_FIL
 val releaseStorePassword = providers.environmentVariable("ALAI_RELEASE_STORE_PASSWORD").orNull
 val releaseKeyAlias = providers.environmentVariable("ALAI_RELEASE_KEY_ALIAS").orNull
 val releaseKeyPassword = providers.environmentVariable("ALAI_RELEASE_KEY_PASSWORD").orNull
-val releaseVersionCode = providers.environmentVariable("ALAI_VERSION_CODE").orNull?.toIntOrNull() ?: 3
+val releaseVersionCode = providers.environmentVariable("ALAI_VERSION_CODE").orNull?.toIntOrNull() ?: 4
 val releaseVersionName = providers.environmentVariable("ALAI_VERSION_NAME").orNull
-    ?.takeIf { it.matches(Regex("[0-9]+\\.[0-9]+\\.[0-9]+")) } ?: "0.3.0"
+    ?.takeIf { it.matches(Regex("[0-9]+\\.[0-9]+\\.[0-9]+")) } ?: "0.4.0"
 if (releaseVersionCode <= 0) throw GradleException("ALAI_VERSION_CODE must be a positive integer.")
 
 val releaseSigningConfigured = listOf(
