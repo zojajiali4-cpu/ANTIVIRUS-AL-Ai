@@ -2,6 +2,7 @@ package com.antivirusalai
 
 import android.content.Intent
 import android.graphics.BitmapFactory
+import android.util.Base64
 import android.view.ViewGroup
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -37,6 +38,23 @@ class MainActivityLaunchTest {
                 ) { "Guardian robot drawable did not decode to a Bitmap on Android" }
                 assertTrue("Guardian robot bitmap must have a valid width", bitmap.width > 0)
                 assertTrue("Guardian robot bitmap must have a valid height", bitmap.height > 0)
+            }
+        }
+    }
+
+    @Test
+    fun refreshedGuardianArtworkAssetDecodesToBitmap() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                val encoded = activity.assets.open("guardian_robot.webp.base64")
+                    .bufferedReader(Charsets.US_ASCII)
+                    .use { it.readText().trim() }
+                val bytes = Base64.decode(encoded, Base64.DEFAULT)
+                val bitmap = requireNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size)) {
+                    "Refreshed AL AI guardian asset did not decode to a Bitmap on Android"
+                }
+                assertTrue("Refreshed guardian bitmap must have a valid width", bitmap.width >= 300)
+                assertTrue("Refreshed guardian bitmap must have a valid height", bitmap.height >= 250)
             }
         }
     }
