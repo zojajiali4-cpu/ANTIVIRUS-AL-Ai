@@ -175,9 +175,20 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
     val restoredScan = remember(context) { ScanReportStore.load(context.applicationContext) }
     var language by rememberSaveable { mutableStateOf("fa") }
     var activeTab by rememberSaveable { mutableStateOf(MainTab.HOME.key) }
+    // Access is granted only by a server-verified trial or paid subscription.
+    LaunchedEffect(billingManager) { billingManager?.connect() }
     LaunchedEffect(activeTab) {
         if (activeTab == MainTab.STORE.key) billingManager?.connect()
     }
+    LaunchedEffect(billingUiState.expiresAtEpochMillis) {
+        val expiry = billingUiState.expiresAtEpochMillis ?: return@LaunchedEffect
+        val remaining = expiry - System.currentTimeMillis()
+        if (remaining > 0L) delay(remaining)
+        billingManager?.refresh()
+    }
+    val accessGranted = billingUiState.entitled &&
+        (billingUiState.expiresAtEpochMillis?.let { it > System.currentTimeMillis() } == true)
+    val displayedTab = if (accessGranted) activeTab else MainTab.STORE.key
     var scanning by remember { mutableStateOf(false) }
     var quarantining by remember { mutableStateOf(false) }
     var showQuarantineConfirmation by remember { mutableStateOf(false) }
@@ -523,7 +534,7 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
             Scaffold(
                 containerColor = AppBackground,
                 bottomBar = {
-                    if (!inPictureInPicture) {
+                    if (!inPictureInPicture && accessGranted) {
                         MainNavigationBar(
                             activeTab = activeTab,
                             fa = fa,
@@ -593,7 +604,7 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
                             )
                         }
                     }
-                    if (inPictureInPicture) {
+                    if (inPictureInPicture && accessGranted) {
                         ScanPictureInPicturePreview(
                             fa = fa,
                             progress = scanProgress,
@@ -613,7 +624,7 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
                             onSettings = { activeTab = MainTab.SETTINGS.key }
                         )
 
-                        when (activeTab) {
+                        when (displayedTab) {
                             MainTab.HOME.key -> DashboardScreen(
                                 fa = fa,
                                 threatIntelRefreshGeneration = threatIntelRefreshGeneration,
@@ -689,7 +700,8 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
                                 fa = fa,
                                 billingState = billingUiState,
                                 onPurchase = { productId -> billingManager?.launchPlan(productId) },
-                                onRestore = { billingManager?.restorePurchases() }
+                                onRestore = { billingManager?.restorePurchases() },
+                                onRefresh = { billingManager?.connect() }
                             )
 
                             else -> SettingsScreen(
@@ -3631,7 +3643,8 @@ private fun StoreScreen(
     fa: Boolean,
     billingState: BazaarBillingUiState,
     onPurchase: (String) -> Unit,
-    onRestore: () -> Unit
+    onRestore: () -> Unit,
+    onRefresh: () -> Unit
 ) {
     val monthly = billingState.offers.firstOrNull { it.productId == BuildConfig.ALAI_MONTHLY_PRODUCT_ID }
     val quarterly = billingState.offers.firstOrNull { it.productId == BuildConfig.ALAI_QUARTERLY_PRODUCT_ID }
@@ -3639,19 +3652,24 @@ private fun StoreScreen(
     val expiryText = billingState.expiresAtEpochMillis?.let {
         java.text.DateFormat.getDateInstance().format(java.util.Date(it))
     }
-    val exactTrialAvailable = billingState.checkoutReady && billingState.trialEligible && billingState.trialPeriodDays == 12
+    val exactTrialAvailable = billingState.checkoutReady && billingState.trialEligibilityChecked &&
+        billingState.trialEligible && billingState.trialPeriodDays == 12
+    val trialConfigurationValid = billingState.trialEligibilityChecked &&
+        (!billingState.trialEligible || billingState.trialPeriodDays == 12)
 
     Column(verticalArrangement = Arrangement.spacedBy(15.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            EyebrowLabel(tr(fa, "طرح رایگان و اشتراک PLUS", "FREE PLAN & PLUS MEMBERSHIP"))
+            EyebrowLabel(tr(fa, "اشتراک و دورهٔ آزمایشی ۱۲روزه", "SUBSCRIPTION & 12-DAY TRIAL"))
             Text(tr(fa, "فروشگاه", "Store"), color = TextPrimary, fontSize = 25.sp, fontWeight = FontWeight.Bold)
             Text(
-                tr(fa, "طرح پایه همیشه رایگان است؛ PLUS اختیاری است و در صورت واجد شرایط بودن ۱۲ روز آزمایشی دارد.", "The basic plan is always free. PLUS is optional, with a 12-day trial when eligible."),
-                color = TextSecondary, fontSize = 12.sp
+                tr(
+                    fa,
+                    "برای شروع، یکی از سه پلن را انتخاب و شرایط را در کافه‌بازار تأیید کن. در صورت واجد شرایط بودن، ۱۲ روز آزمایشی فعال می‌شود؛ پس از آن برای ادامهٔ استفاده، اشتراک باید پرداخت و معتبر بماند.",
+                    "Choose one of the three plans and accept its terms in Cafe Bazaar to start. When eligible, the 12-day trial begins; after that, a paid, active subscription is required to keep using the app."
+                ),
+                color = TextSecondary, fontSize = 12.sp, lineHeight = 18.sp
             )
         }
-
-        FreePlanCard(fa = fa)
 
         InfoBanner(
             title = when {
@@ -3666,31 +3684,37 @@ private fun StoreScreen(
             body = when {
                 billingState.entitled -> tr(
                     fa,
-                    "اشتراک شما تا " + (expiryText ?: "تاریخ تأییدشده توسط بازار") + " معتبر است. وضعیت خرید از سرور کافه‌بازار استعلام شده است.",
-                    "Your subscription is verified until " + (expiryText ?: "the date confirmed by Bazaar") + "."
+                    "دسترسی شما تا " + (expiryText ?: "تاریخ تأییدشده توسط بازار") + " معتبر است و از سرور کافه‌بازار تأیید شده است.",
+                    "Your access is verified by Cafe Bazaar until " + (expiryText ?: "the date confirmed by Bazaar") + "."
                 )
                 exactTrialAvailable -> tr(
                     fa,
-                    "در صورت واجد شرایط بودن، بازار ۱۲ روز رایگان را روی همان طرح انتخابی اعمال می‌کند. پیش از تأیید نهایی، تاریخ پایان دوره، مبلغ و زمان اولین پرداخت در صفحهٔ امن بازار نمایش داده می‌شود؛ پس از دوره، همان اشتراک طبق شرایط بازار تمدید می‌شود.",
-                    "When eligible, Bazaar applies 12 free days to the selected plan. Its secure confirmation screen shows the trial end date, price and first charge date before confirmation; the selected subscription then renews under Bazaar's terms."
+                    "با انتخاب این پلن، بازار ۱۲ روز آزمایشی را فعال می‌کند. پیش از تأیید نهایی، تاریخ پایان دوره، مبلغ و زمان اولین پرداخت در صفحهٔ امن بازار نمایش داده می‌شود؛ پس از دوره، همان اشتراک طبق شرایطی که تأیید کرده‌ای تمدید می‌شود.",
+                    "Selecting a plan starts the 12-day trial when eligible. Bazaar shows the trial end date, price and first charge date before confirmation; the selected subscription then renews under the terms you accept."
                 )
                 billingState.trialEligible && billingState.trialPeriodDays > 0 -> tr(
                     fa,
-                    "بازار " + billingState.trialPeriodDays + " روز را گزارش کرده است؛ چون این مقدار دقیقاً ۱۲ روز نیست، برنامه آن را به‌عنوان پیشنهاد ۱۲روزه نمایش نمی‌دهد. تا اصلاح تنظیمات، خرید آزمایشی غیرفعال می‌ماند.",
-                    "Bazaar reports " + billingState.trialPeriodDays + " days. This is not the requested 12-day offer, so the app will not advertise or activate it as a 12-day trial."
+                    "کافه‌بازار برای این حساب " + billingState.trialPeriodDays + " روز گزارش کرده است، نه ۱۲ روز. تا اصلاح پیشنهاد بازار، شروع این پلن‌ها مسدود می‌ماند.",
+                    "Cafe Bazaar reports " + billingState.trialPeriodDays + " trial days for this account, not 12. Plan activation is blocked until the Bazaar offer is corrected."
+                )
+                !billingState.trialEligibilityChecked -> tr(
+                    fa,
+                    "شرایط دورهٔ آزمایشی هنوز از کافه‌بازار تأیید نشده است. برای جلوگیری از نمایش یا شروع پیشنهاد اشتباه، تا تکمیل بررسی امکان شروع اشتراک وجود ندارد.",
+                    "Trial eligibility has not yet been confirmed by Cafe Bazaar. Plan activation is paused to avoid showing or starting an incorrect offer."
                 )
                 billingState.checkoutReady -> tr(
                     fa,
-                    "قیمت نهایی و شرایط تمدید پیش از تأیید خرید در کافه‌بازار نمایش داده می‌شود.",
-                    "Final pricing and renewal terms are shown by Cafe Bazaar before purchase confirmation."
+                    "برای این حساب دورهٔ آزمایشی ۱۲روزه در دسترس نیست یا قبلاً استفاده شده است. قیمت و زمان شروع پرداخت پیش از تأیید در کافه‌بازار نمایش داده می‌شود.",
+                    "The 12-day trial is unavailable or has already been used for this account. Bazaar shows the price and payment start date before confirmation."
                 )
                 else -> tr(
                     fa,
-                    "اتصال خرید و اعتبارسنجی بازار در سرور هنوز کامل پیکربندی نشده است. هیچ مبلغ یا دسترسی پولی فعال نمی‌شود؛ قابلیت‌های فعلی برنامه بدون پرداخت در دسترس می‌مانند.",
-                    "Cafe Bazaar billing and server verification are not fully configured yet. No payment or paid entitlement will be activated; current app features remain available without payment."
+                    "اتصال خرید و اعتبارسنجی کافه‌بازار هنوز آماده نیست. تا زمانی که دورهٔ آزمایشی یا اشتراک پولی از سرور تأیید نشود، دسترسی به امکانات برنامه قفل می‌ماند.",
+                    "Cafe Bazaar checkout and verification are not ready. App features remain locked until a trial or paid subscription is verified by the server."
                 )
             },
-            warning = billingState.trialEligible && billingState.trialPeriodDays > 0 && !exactTrialAvailable
+            warning = !billingState.trialEligibilityChecked ||
+                (billingState.trialEligible && billingState.trialPeriodDays > 0 && !exactTrialAvailable)
         )
 
         BazaarPlanCard(
@@ -3698,7 +3722,7 @@ private fun StoreScreen(
             name = tr(fa, "PLUS ماهانه", "PLUS MONTHLY"),
             duration = tr(fa, "یک ماه", "1 month"),
             offer = monthly,
-            planReady = billingState.checkoutReady && "monthly" in billingState.activeBasePlans,
+            planReady = billingState.checkoutReady && trialConfigurationValid && "monthly" in billingState.activeBasePlans,
             entitled = billingState.entitled,
             loading = billingState.loading,
             trialAvailable = exactTrialAvailable,
@@ -3709,7 +3733,7 @@ private fun StoreScreen(
             name = tr(fa, "PLUS سه‌ماهه", "PLUS 3 MONTHS"),
             duration = tr(fa, "سه ماه", "3 months"),
             offer = quarterly,
-            planReady = billingState.checkoutReady && "quarterly" in billingState.activeBasePlans,
+            planReady = billingState.checkoutReady && trialConfigurationValid && "quarterly" in billingState.activeBasePlans,
             entitled = billingState.entitled,
             loading = billingState.loading,
             trialAvailable = exactTrialAvailable,
@@ -3720,7 +3744,7 @@ private fun StoreScreen(
             name = tr(fa, "PLUS سالانه", "PLUS ANNUAL"),
             duration = tr(fa, "یک سال", "1 year"),
             offer = annual,
-            planReady = billingState.checkoutReady && "annual" in billingState.activeBasePlans,
+            planReady = billingState.checkoutReady && trialConfigurationValid && "annual" in billingState.activeBasePlans,
             entitled = billingState.entitled,
             loading = billingState.loading,
             trialAvailable = exactTrialAvailable,
@@ -3746,50 +3770,19 @@ private fun StoreScreen(
         }
 
         OutlinedButton(
+            onClick = onRefresh,
+            modifier = Modifier.fillMaxWidth(),
+            enabled = !billingState.loading
+        ) {
+            Text(tr(fa, "بازبینی اتصال و وضعیت اشتراک", "Refresh checkout and subscription"))
+        }
+
+        OutlinedButton(
             onClick = onRestore,
             modifier = Modifier.fillMaxWidth(),
             enabled = billingState.connected && !billingState.loading
         ) {
             Text(tr(fa, "بازیابی خریدها", "Restore purchases"))
-        }
-    }
-}
-
-@Composable
-private fun FreePlanCard(fa: Boolean) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = SurfaceBase),
-        shape = RoundedCornerShape(21.dp)
-    ) {
-        Column(Modifier.padding(17.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(tr(fa, "طرح پایه", "BASIC PLAN"), color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
-                    Text(tr(fa, "رایگان و دائمی", "Free forever"), color = ColorSuccess, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                }
-                StatusBadge(tr(fa, "فعال برای همه", "AVAILABLE"), ColorSuccess)
-            }
-            Text(
-                tr(
-                    fa,
-                    "اسکن سریع و عمیق فایل‌های قابل‌دسترسی، تحلیل روی دستگاه و مشاهده گزارش اسکن؛ بدون خرید، اشتراک یا تمدید.",
-                    "Quick and deep scans of accessible files, on-device analysis and scan reports — with no purchase, subscription or renewal."
-                ),
-                color = TextSecondary, fontSize = 11.sp, lineHeight = 17.sp
-            )
-            Text(
-                tr(
-                    fa,
-                    "اسکن عمیق به مجوزهای Android و فایل‌هایی که سیستم‌عامل در اختیار برنامه می‌گذارد وابسته است.",
-                    "Deep scanning depends on Android permissions and the files the operating system makes accessible."
-                ),
-                color = TextSecondary, fontSize = 10.sp, lineHeight = 15.sp
-            )
         }
     }
 }
