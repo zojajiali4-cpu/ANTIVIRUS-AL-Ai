@@ -700,7 +700,7 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
                                 onToggleProtection = toggleProtection,
                                 onOpenScan = { activeTab = MainTab.SCAN.key },
                                 onOpenVault = { activeTab = if (accessGranted) MainTab.VAULT.key else MainTab.STORE.key },
-                                onOpenCleaner = { activeTab = if (accessGranted) MainTab.CLEANER.key else MainTab.STORE.key }
+                                onOpenCleaner = { activeTab = MainTab.CLEANER.key }
                             )
 
                             MainTab.CLEANER.key -> CleanerScreen(
