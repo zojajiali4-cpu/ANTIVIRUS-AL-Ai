@@ -1,5 +1,7 @@
 import base64
+import json
 import tempfile
+import tomllib
 import unittest
 from pathlib import Path
 
@@ -58,9 +60,12 @@ class PublisherKeyringTests(unittest.TestCase):
         keys = read_android_trusted_publisher_keys()
         self.assertIn("alai-release-2026b", keys)
         self.assertIn("alai-release-2026", keys)
-        wrangler = (root / "cloud-api/wrangler.toml").read_text(encoding="utf-8")
-        self.assertIn('FEED_LEGACY_KEY_ID = "alai-release-2026"', wrangler)
-        self.assertIn(f'FEED_LEGACY_PUBLIC_KEY_B64 = "{keys["alai-release-2026"]}"', wrangler)
+        wrangler = tomllib.loads((root / "cloud-api/wrangler.toml").read_text(encoding="utf-8"))
+        worker_keys = json.loads(wrangler["vars"]["FEED_TRUSTED_KEYS_JSON"])
+        self.assertEqual(worker_keys, {
+            "alai-release-2026b": keys["alai-release-2026b"],
+            "alai-release-2026": keys["alai-release-2026"],
+        })
 
 
 if __name__ == "__main__":
