@@ -3717,10 +3717,12 @@ private fun StoreScreen(
                 billingState.entitled && billingState.isTrial -> tr(fa, "دوره آزمایشی ۱۲ روزه فعال است", "12-day trial is active")
                 billingState.entitled -> tr(fa, "اشتراک تأییدشده فعال است", "Verified subscription is active")
                 exactTrialAvailable -> tr(fa, "۱۲ روز استفاده رایگان برای این حساب در دسترس است", "12 free days are available for this account")
-                billingState.trialEligible && billingState.trialPeriodDays > 0 ->
+                billingState.trialEligible && billingState.trialPeriodDays > 0 && billingState.trialPeriodDays != 12 ->
                     tr(fa, "مدت آزمایشی بازار با ۱۲ روز مطابقت ندارد", "Bazaar trial duration does not match 12 days")
                 billingState.trialEligibilityChecked && !billingState.trialEligible ->
                     tr(fa, "دورهٔ آزمایشی ۱۲روزه برای این حساب در دسترس نیست", "The 12-day trial is unavailable for this account")
+                !billingState.trialEligibilityChecked ->
+                    tr(fa, "در انتظار تأیید دورهٔ آزمایشی از کافه‌بازار", "Waiting for Cafe Bazaar to confirm the trial")
                 billingState.checkoutReady -> tr(fa, "سه طرح اشتراک آماده‌اند", "Three subscription plans are available")
                 else -> tr(fa, "فعال‌سازی خرید در حال تکمیل است", "Checkout setup is being completed")
             },
