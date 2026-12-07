@@ -188,6 +188,12 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
     }
     val accessGranted = billingUiState.entitled &&
         (billingUiState.expiresAtEpochMillis?.let { it > System.currentTimeMillis() } == true)
+    // If an entitlement expires while a protected maintenance screen is open, return to the store.
+    LaunchedEffect(accessGranted) {
+        if (!accessGranted && (activeTab == MainTab.CLEANER.key || activeTab == MainTab.VAULT.key)) {
+            activeTab = MainTab.STORE.key
+        }
+    }
     // Keep the full application shell visible; entitlement is checked at protected actions.
     val displayedTab = activeTab
     var scanning by remember { mutableStateOf(false) }
@@ -705,10 +711,17 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
                             MainTab.VAULT.key -> QuarantineVaultScreen(
                                 fa = fa,
                                 refreshKey = vaultRefresh,
+                                accessGranted = accessGranted,
+                                onRequireAccess = { activeTab = MainTab.STORE.key },
                                 onDelete = { id ->
-                                    val deleted = QuarantineVault.delete(context.applicationContext, id)
-                                    if (deleted) vaultRefresh++
-                                    deleted
+                                    if (!accessGranted) {
+                                        activeTab = MainTab.STORE.key
+                                        false
+                                    } else {
+                                        val deleted = QuarantineVault.delete(context.applicationContext, id)
+                                        if (deleted) vaultRefresh++
+                                        deleted
+                                    }
                                 }
                             )
 
@@ -3472,6 +3485,8 @@ private fun ToolActionTile(
 private fun QuarantineVaultScreen(
     fa: Boolean,
     refreshKey: Int,
+    accessGranted: Boolean,
+    onRequireAccess: () -> Unit,
     onDelete: (String) -> Boolean
 ) {
     val context = LocalContext.current
@@ -3596,15 +3611,24 @@ private fun QuarantineVaultScreen(
                             }
                             OutlinedButton(
                                 onClick = {
-                                    pendingRestore = entry
-                                    restoreLauncher.launch(entry.originalName)
+                                    if (accessGranted) {
+                                        pendingRestore = entry
+                                        restoreLauncher.launch(entry.originalName)
+                                    } else {
+                                        onRequireAccess()
+                                    }
                                 },
                                 enabled = !restoreInProgress,
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Text(tr(fa, "بازیابی", "Restore"), color = BrandTeal, fontSize = 10.sp)
                             }
-                            OutlinedButton(onClick = { pendingDelete = entry }, enabled = !restoreInProgress) {
+                            OutlinedButton(
+                                onClick = {
+                                    if (accessGranted) pendingDelete = entry else onRequireAccess()
+                                },
+                                enabled = !restoreInProgress
+                            ) {
                                 Text(tr(fa, "حذف", "Delete"), color = ColorDanger, fontSize = 10.sp)
                             }
                         }
