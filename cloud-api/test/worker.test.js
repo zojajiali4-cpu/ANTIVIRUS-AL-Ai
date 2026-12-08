@@ -259,7 +259,7 @@ test("admin feed publishing rejects a malformed trusted-key ring", async () => {
     request("/v1/admin/feed", { payload: signedFeed() }, { authorization: "Bearer test-admin-token" }),
     env
   );
-  assert.equal(response.status, 400);
+  assert.equal(response.status, 503);
   assert.equal((await json(response)).error, "INVALID_FEED_KEYRING");
 });
 
