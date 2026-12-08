@@ -1380,7 +1380,7 @@ private fun HomeHeroPanel(
         ) {
             Box(
                 modifier = Modifier
-                    .weight(1.12f)
+                    .weight(1.30f)
                     .fillMaxHeight(),
                 contentAlignment = Alignment.Center
             ) {
@@ -1673,7 +1673,7 @@ private fun HomeTopBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 3.dp)
+                .padding(horizontal = 14.dp)
                 .height(42.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
