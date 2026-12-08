@@ -554,11 +554,26 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
                 containerColor = AppBackground,
                 bottomBar = {
                     if (!inPictureInPicture) {
-                        MainNavigationBar(
-                            activeTab = activeTab,
-                            fa = fa,
-                            onSelect = { activeTab = it.key }
-                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(62.dp)
+                        ) {
+                            if (displayedTab == MainTab.HOME.key) {
+                                Image(
+                                    painter = painterResource(id = R.drawable.home_earth_background),
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    alignment = Alignment.BottomCenter,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                            MainNavigationBar(
+                                activeTab = activeTab,
+                                fa = fa,
+                                onSelect = { activeTab = it.key }
+                            )
+                        }
                     }
                 }
             ) { insets ->
@@ -597,8 +612,7 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
                                 listOf(Color(0xFF6731A7).copy(alpha = 0.18f), Color.Transparent),
                                 center = b, radius = w * 0.88f
                             ),
-                            radius = w * 0.88f, center = b
-                        )
+                            radius = w * 0.88f, center = b                        )
                         drawOval(
                             color = Color(0xFFC99EFF).copy(alpha = 0.035f),
                             topLeft = Offset(w * 0.38f, h * 0.07f),
@@ -1197,8 +1211,7 @@ private fun HeaderAction(
 @Composable
 private fun ScanPageTopBar(
     fa: Boolean,
-    onBack: () -> Unit,
-    onSettings: () -> Unit
+    onBack: () -> Unit,    onSettings: () -> Unit
 ) {
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Row(
@@ -1241,7 +1254,7 @@ private fun MainNavigationBar(
 ) {
     NavigationBar(
         modifier = Modifier.fillMaxWidth().height(62.dp),
-        containerColor = Color(0xFF130A23).copy(alpha = 0.22f),
+        containerColor = Color(0xFF130A23).copy(alpha = 0.10f),
         contentColor = TextPrimary,
         tonalElevation = 0.dp
     ) {
@@ -1310,7 +1323,7 @@ private fun DashboardScreen(
             .padding(horizontal = 10.dp, vertical = 8.dp),
         // Distribute the existing dashboard sections through the available
         // height so the security layers card sits close to the bottom bar.
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.SpaceBetween
     ) {
         HomeHeroPanel(
             fa = fa,
@@ -1797,8 +1810,7 @@ private fun HomeVersionFooter(fa: Boolean) {
 
 @Composable
 private fun HomeNavigationDialog(
-    fa: Boolean,
-    onDismiss: () -> Unit,
+    fa: Boolean,    onDismiss: () -> Unit,
     onSelect: (MainTab) -> Unit,
     onLanguageChange: () -> Unit
 ) {
@@ -2397,8 +2409,7 @@ private fun RecentScanCard(
 private fun QuickActionCard(
     modifier: Modifier,
     icon: String,
-    title: String,
-    caption: String,
+    title: String,    caption: String,
     onClick: () -> Unit
 ) {
     val shape = RoundedCornerShape(20.dp)
@@ -2997,8 +3008,7 @@ private fun ScanPictureInPicturePreview(
 private fun LiveScanMetric(modifier: Modifier = Modifier, label: String, value: String) {
     Column(
         modifier = modifier
-            .background(Color(0xFF160D27), RoundedCornerShape(13.dp))
-            .border(1.dp, Color(0xFFB77AFF).copy(alpha = 0.16f), RoundedCornerShape(13.dp))
+            .background(Color(0xFF160D27), RoundedCornerShape(13.dp))            .border(1.dp, Color(0xFFB77AFF).copy(alpha = 0.16f), RoundedCornerShape(13.dp))
             .padding(horizontal = 11.dp, vertical = 9.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
@@ -3597,8 +3607,7 @@ private fun SecurityToolsScreen(
         feedMessageSuccess = granted
     }
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
+        ActivityResultContracts.RequestPermission()    ) { granted ->
         if (granted) onToggleProtection(true)
         else {
             feedMessage = tr(fa, "برای نمایش هشدارهای محافظت، مجوز اعلان لازم است.", "Notification permission is required for visible protection alerts.")
@@ -4197,8 +4206,7 @@ private fun StoreScreen(
                 billingState.entitled && billingState.isTrial -> tr(fa, "دوره آزمایشی ۱۲ روزه فعال است", "12-day trial is active")
                 billingState.entitled -> tr(fa, "اشتراک تأییدشده فعال است", "Verified subscription is active")
                 exactTrialAvailable -> tr(fa, "۱۲ روز استفاده رایگان برای این حساب در دسترس است", "12 free days are available for this account")
-                billingState.trialEligible && billingState.trialPeriodDays > 0 && billingState.trialPeriodDays != 12 ->
-                    tr(fa, "مدت آزمایشی بازار با ۱۲ روز مطابقت ندارد", "Bazaar trial duration does not match 12 days")
+                billingState.trialEligible && billingState.trialPeriodDays > 0 && billingState.trialPeriodDays != 12 ->                    tr(fa, "مدت آزمایشی بازار با ۱۲ روز مطابقت ندارد", "Bazaar trial duration does not match 12 days")
                 billingState.trialEligibilityChecked && !billingState.trialEligible ->
                     tr(fa, "دورهٔ آزمایشی ۱۲روزه برای این حساب در دسترس نیست", "The 12-day trial is unavailable for this account")
                 !billingState.trialEligibilityChecked && billingState.checkoutReady ->
@@ -4797,8 +4805,7 @@ private fun IconArt(
                 line(10.8f, 14.8f, 16.2f, 9.2f)
             }
             "home" -> {
-                path {
-                    moveTo(3f * sx, 10.5f * sy)
+                path {                    moveTo(3f * sx, 10.5f * sy)
                     lineTo(12f * sx, 3f * sy)
                     lineTo(21f * sx, 10.5f * sy)
                     lineTo(19f * sx, 10.5f * sy)
