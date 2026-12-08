@@ -11,6 +11,12 @@ import android.os.storage.StorageManager
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -18,6 +24,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -29,7 +36,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -423,6 +429,14 @@ fun CleanerScreen(fa: Boolean, onBack: () -> Unit) {
         }
     }
 
+    val activityTitle = when {
+        scanning -> cleanerTr(fa, "در حال بررسی فایل‌های قابل‌دسترسی…", "Inspecting accessible files…")
+        deleting -> cleanerTr(fa, "در حال پاک‌سازی فایل‌های انتخاب‌شده…", "Cleaning selected files…")
+        appCacheLoading -> cleanerTr(fa, "در حال دریافت اطلاعات Cache برنامه‌ها…", "Loading app-cache information…")
+        globalCacheClearPending -> cleanerTr(fa, "در انتظار تکمیل پاک‌سازی توسط Android…", "Waiting for Android to complete cache cleanup…")
+        else -> null
+    }
+
     Column(verticalArrangement = Arrangement.spacedBy(13.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -437,6 +451,10 @@ fun CleanerScreen(fa: Boolean, onBack: () -> Unit) {
                     "Inspect storage and review cleanup candidates"),
                     color = CleanerTextSecondary, fontSize = 11.sp)
             }
+        }
+
+        activityTitle?.let { title ->
+            CleanerFileActivityIndicator(fa = fa, title = title)
         }
 
         Card(colors = CardDefaults.cardColors(containerColor = CleanerSurface)) {
@@ -1067,12 +1085,6 @@ fun CleanerScreen(fa: Boolean, onBack: () -> Unit) {
             }
         }
 
-        if (scanning) {
-            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-            Text(cleanerTr(fa, "در حال بررسی فایل‌های قابل‌دسترسی…",
-                "Inspecting accessible files…"), color = CleanerAccent, fontSize = 11.sp)
-        }
-
         scanResult?.let { result ->
             Card(colors = CardDefaults.cardColors(containerColor = CleanerSurface)) {
                 Column(
@@ -1354,6 +1366,96 @@ fun CleanerScreen(fa: Boolean, onBack: () -> Unit) {
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun CleanerFileActivityIndicator(fa: Boolean, title: String) {
+    val transition = rememberInfiniteTransition(label = "cleaner-file-processing")
+    val rotation by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1_250, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "cleaner-file-ring-rotation"
+    )
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = CleanerSurface),
+        shape = RoundedCornerShape(18.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(13.dp)
+        ) {
+            Box(Modifier.size(76.dp), contentAlignment = Alignment.Center) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val stroke = size.minDimension * 0.065f
+                    val inset = stroke / 2f
+                    val arcSize = Size(size.width - stroke, size.height - stroke)
+                    val topLeft = Offset(inset, inset)
+                    drawArc(
+                        color = CleanerAccent.copy(alpha = 0.20f),
+                        startAngle = 0f,
+                        sweepAngle = 360f,
+                        useCenter = false,
+                        topLeft = topLeft,
+                        size = arcSize,
+                        style = Stroke(width = stroke)
+                    )
+                    drawArc(
+                        brush = Brush.sweepGradient(listOf(CleanerAccent, CleanerSuccess, CleanerAccent)),
+                        startAngle = rotation,
+                        sweepAngle = 235f,
+                        useCenter = false,
+                        topLeft = topLeft,
+                        size = arcSize,
+                        style = Stroke(width = stroke, cap = StrokeCap.Round)
+                    )
+                }
+                Canvas(Modifier.size(31.dp)) {
+                    val w = size.width
+                    val h = size.height
+                    drawRoundRect(
+                        color = CleanerTextPrimary,
+                        topLeft = Offset(w * 0.20f, h * 0.08f),
+                        size = Size(w * 0.60f, h * 0.84f),
+                        cornerRadius = CornerRadius(w * 0.08f)
+                    )
+                    drawRoundRect(
+                        color = CleanerSurfaceSoft,
+                        topLeft = Offset(w * 0.29f, h * 0.18f),
+                        size = Size(w * 0.42f, h * 0.64f),
+                        cornerRadius = CornerRadius(w * 0.035f)
+                    )
+                    for (line in 0..2) {
+                        val y = h * (0.36f + line * 0.16f)
+                        drawLine(
+                            color = CleanerAccent,
+                            start = Offset(w * 0.38f, y),
+                            end = Offset(w * 0.62f, y),
+                            strokeWidth = w * 0.045f,
+                            cap = StrokeCap.Round
+                        )
+                    }
+                }
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(title, color = CleanerAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    cleanerTr(fa, "نشانگر پردازش فایل‌ها در حال چرخش است.", "The file-processing indicator is running."),
+                    color = CleanerTextSecondary,
+                    fontSize = 10.sp
+                )
+            }
+        }
     }
 }
 
