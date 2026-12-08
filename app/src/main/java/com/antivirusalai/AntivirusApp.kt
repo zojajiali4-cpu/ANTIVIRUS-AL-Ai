@@ -1457,7 +1457,7 @@ private fun HomeHeroPanel(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(51.dp)
-                        .background(Color(0xFF1A0A35).copy(alpha = 0.30f), RoundedCornerShape(19.dp))
+                        .background(Color(0xFF1A0A35).copy(alpha = 0.70f), RoundedCornerShape(19.dp))
                         .border(1.dp, Color(0xFF9A42F4).copy(alpha = 0.82f), RoundedCornerShape(19.dp)),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceEvenly
@@ -1547,7 +1547,7 @@ private fun HomeScanActionCard(
             .clip(shape)
             .background(
                 Brush.horizontalGradient(
-                    listOf(Color(0xFF24103D).copy(alpha = 0.30f), Color(0xFF170A2A).copy(alpha = 0.30f), Color(0xFF24103D).copy(alpha = 0.30f))
+                    listOf(Color(0xFF24103D).copy(alpha = 0.70f), Color(0xFF170A2A).copy(alpha = 0.70f), Color(0xFF24103D).copy(alpha = 0.70f))
                 ),
                 shape
             )
@@ -1630,7 +1630,7 @@ private fun HomeCoreLayersCard(
             .clip(shape)
             .background(
                 Brush.horizontalGradient(
-                    listOf(Color(0xFF201039).copy(alpha = 0.30f), Color(0xFF170A2B).copy(alpha = 0.30f), Color(0xFF241044).copy(alpha = 0.30f))
+                    listOf(Color(0xFF201039).copy(alpha = 0.70f), Color(0xFF170A2B).copy(alpha = 0.70f), Color(0xFF241044).copy(alpha = 0.70f))
                 ),
                 shape
             )
@@ -2517,7 +2517,7 @@ private fun DashboardShortcutCard(
             .clickable(onClick = onClick)
             .background(
                 Brush.verticalGradient(
-                    listOf(Color(0xFF35165B).copy(alpha = 0.30f), Color(0xFF1B102F).copy(alpha = 0.30f), Color(0xFF170C2B).copy(alpha = 0.30f))
+                    listOf(Color(0xFF35165B).copy(alpha = 0.70f), Color(0xFF1B102F).copy(alpha = 0.70f), Color(0xFF170C2B).copy(alpha = 0.70f))
                 ),
                 shape
             )
