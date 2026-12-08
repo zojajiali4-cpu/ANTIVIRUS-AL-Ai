@@ -19,7 +19,7 @@ def read_android_trusted_publisher_keys(source_path: Path | None = None) -> dict
     """Return {key_id: X.509 SPKI Base64} from Android's single trust-anchor source."""
     source = (source_path or ANDROID_TRUST_ANCHOR).read_text(encoding="utf-8")
     match = re.search(
-        r"object\\s+ThreatFeedReleaseTrustAnchor\\s*\\{(?P<body>.*?)\\n\\}",
+        r"object\s+ThreatFeedReleaseTrustAnchor\s*\{(?P<body>.*?)\n\}",
         source,
         re.DOTALL,
     )
@@ -33,11 +33,11 @@ def read_android_trusted_publisher_keys(source_path: Path | None = None) -> dict
     trusted: dict[str, str] = {}
     for id_name, public_name in names:
         id_match = re.search(
-            rf"(?:private\\s+)?const\\s+val\\s+{id_name}\\s*=\\s*\"([^\"]+)\"",
+            rf"(?:private\s+)?const\s+val\s+{id_name}\s*=\s*\"([^\"]+)\"",
             body,
         )
         public_match = re.search(
-            rf"(?:private\\s+)?const\\s+val\\s+{public_name}\\s*=\\s*(?:\\n\\s*)?\"([^\"]+)\"",
+            rf"(?:private\s+)?const\s+val\s+{public_name}\s*=\s*(?:\n\s*)?\"([^\"]+)\"",
             body,
         )
         if not id_match and not public_match:
