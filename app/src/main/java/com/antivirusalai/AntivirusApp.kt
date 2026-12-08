@@ -563,7 +563,7 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
                             if (displayedTab == MainTab.HOME.key) {
                                 Image(
                                     painter = BitmapPainter(
-                                        image = imageResource(id = R.drawable.home_earth_background),
+                                        image = ImageBitmap.imageResource(id = R.drawable.home_earth_background),
                                         filterQuality = FilterQuality.High
                                     ),
                                     contentDescription = null,
@@ -594,7 +594,7 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
                     if (displayedTab == MainTab.HOME.key) {
                         Image(
                             painter = BitmapPainter(
-                                image = imageResource(id = R.drawable.home_earth_background),
+                                image = ImageBitmap.imageResource(id = R.drawable.home_earth_background),
                                 filterQuality = FilterQuality.High
                             ),
                             contentDescription = null,
@@ -1888,7 +1888,7 @@ private fun GuardianEarthScene(
     Box(modifier = modifier) {
         Image(
             painter = BitmapPainter(
-                image = imageResource(id = R.drawable.home_guardian_robot),
+                image = ImageBitmap.imageResource(id = R.drawable.home_guardian_robot),
                 filterQuality = FilterQuality.High
             ),
             contentDescription = tr(fa, "ربات نگهبان هوشمند AL AI", "AL AI guardian robot"),
