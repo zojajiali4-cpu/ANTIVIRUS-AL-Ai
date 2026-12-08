@@ -78,6 +78,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -561,10 +562,12 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
                         ) {
                             if (displayedTab == MainTab.HOME.key) {
                                 Image(
-                                    painter = painterResource(id = R.drawable.home_earth_background),
+                                    painter = BitmapPainter(
+                                        image = imageResource(id = R.drawable.home_earth_background),
+                                        filterQuality = FilterQuality.High
+                                    ),
                                     contentDescription = null,
                                     contentScale = ContentScale.Crop,
-                                    filterQuality = FilterQuality.High,
                                     alignment = Alignment.BottomCenter,
                                     modifier = Modifier.fillMaxSize()
                                 )
@@ -590,10 +593,12 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
                 ) {
                     if (displayedTab == MainTab.HOME.key) {
                         Image(
-                            painter = painterResource(id = R.drawable.home_earth_background),
+                            painter = BitmapPainter(
+                                image = imageResource(id = R.drawable.home_earth_background),
+                                filterQuality = FilterQuality.High
+                            ),
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
-                            filterQuality = FilterQuality.High,
                             modifier = Modifier.fillMaxSize()
                         )
                     }
@@ -1882,10 +1887,12 @@ private fun GuardianEarthScene(
 ) {
     Box(modifier = modifier) {
         Image(
-            painter = painterResource(id = R.drawable.home_guardian_robot),
+            painter = BitmapPainter(
+                image = imageResource(id = R.drawable.home_guardian_robot),
+                filterQuality = FilterQuality.High
+            ),
             contentDescription = tr(fa, "ربات نگهبان هوشمند AL AI", "AL AI guardian robot"),
             contentScale = ContentScale.Fit,
-            filterQuality = FilterQuality.High,
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .then(if (robotHeight != null) Modifier.height(robotHeight) else Modifier.fillMaxHeight())
