@@ -1,6 +1,7 @@
 package com.antivirusalai
 
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.view.ViewGroup
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -21,6 +22,16 @@ class MainActivityLaunchTest {
                 assertNotNull(WorkManager.getInstance(activity.applicationContext))
             }
         }
+    }
+
+    @Test
+    fun approvedGuardianEarthArtworkDecodesWithoutCroppingAssetCorruption() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val bitmap = requireNotNull(
+            BitmapFactory.decodeResource(context.resources, R.drawable.guardian_earth_hero)
+        ) { "The approved Earth guardian artwork must decode as a valid Android resource." }
+        assertTrue("Guardian artwork width must be at least 320px.", bitmap.width >= 320)
+        assertTrue("Guardian artwork height must be at least 220px.", bitmap.height >= 220)
     }
 
     @Test
