@@ -572,6 +572,14 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
                         )
                         .padding(insets)
                 ) {
+                    if (displayedTab == MainTab.HOME.key) {
+                        Image(
+                            painter = painterResource(id = R.drawable.home_earth_background),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
                     Canvas(modifier = Modifier.fillMaxSize()) {
                         val w = size.width
                         val h = size.height
@@ -1233,7 +1241,7 @@ private fun MainNavigationBar(
 ) {
     NavigationBar(
         modifier = Modifier.fillMaxWidth().height(62.dp),
-        containerColor = Color(0xFF130A23),
+        containerColor = Color(0xFF130A23).copy(alpha = 0.22f),
         contentColor = TextPrimary,
         tonalElevation = 0.dp
     ) {
@@ -1360,6 +1368,7 @@ private fun DashboardScreen(
             threatFeedReady = threatFeedReady,
             onClick = onOpenTools
         )
+        HomeVersionFooter(fa = fa)
     }
 }
 
@@ -1376,7 +1385,7 @@ private fun HomeHeroPanel(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(280.dp)
+                .height(310.dp)
         ) {
             GuardianEarthScene(
                 fa = fa,
@@ -1389,7 +1398,7 @@ private fun HomeHeroPanel(
                         Brush.horizontalGradient(
                             0f to Color.Transparent,
                             0.42f to Color(0xFF100522).copy(alpha = 0.10f),
-                            1f to Color(0xFF100522).copy(alpha = 0.78f)
+                            1f to Color(0xFF100522).copy(alpha = 0.10f)
                         )
                     )
             )
@@ -1424,7 +1433,7 @@ private fun HomeHeroPanel(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(51.dp)
-                        .background(Color(0xFF1A0A35).copy(alpha = 0.88f), RoundedCornerShape(19.dp))
+                        .background(Color(0xFF1A0A35).copy(alpha = 0.10f), RoundedCornerShape(19.dp))
                         .border(1.dp, Color(0xFF9A42F4).copy(alpha = 0.82f), RoundedCornerShape(19.dp)),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceEvenly
@@ -1514,7 +1523,7 @@ private fun HomeScanActionCard(
             .clip(shape)
             .background(
                 Brush.horizontalGradient(
-                    listOf(Color(0xFF24103D), Color(0xFF170A2A), Color(0xFF24103D))
+                    listOf(Color(0xFF24103D).copy(alpha = 0.12f), Color(0xFF170A2A).copy(alpha = 0.12f), Color(0xFF24103D).copy(alpha = 0.12f))
                 ),
                 shape
             )
@@ -1597,7 +1606,7 @@ private fun HomeCoreLayersCard(
             .clip(shape)
             .background(
                 Brush.horizontalGradient(
-                    listOf(Color(0xFF201039), Color(0xFF170A2B), Color(0xFF241044))
+                    listOf(Color(0xFF201039).copy(alpha = 0.12f), Color(0xFF170A2B).copy(alpha = 0.12f), Color(0xFF241044).copy(alpha = 0.12f))
                 ),
                 shape
             )
@@ -1634,7 +1643,7 @@ private fun HomeCoreLayersCard(
         }
         Row(
             modifier = Modifier
-                .background(Color(0xFF063A27).copy(alpha = 0.76f), RoundedCornerShape(50))
+                .background(Color(0xFF063A27).copy(alpha = 0.12f), RoundedCornerShape(50))
                 .border(1.dp, Color(0xFF24E77C).copy(alpha = 0.74f), RoundedCornerShape(50))
                 .padding(horizontal = 8.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1841,12 +1850,17 @@ private fun GuardianEarthScene(
     fa: Boolean,
     modifier: Modifier = Modifier
 ) {
-    Image(
-        painter = painterResource(id = R.drawable.guardian_earth_hero),
-        contentDescription = tr(fa, "زمین و ربات نگهبان هوشمند AL AI", "Earth and the AL AI guardian"),
-        contentScale = ContentScale.Fit,
-        modifier = modifier
-    )
+    Box(modifier = modifier) {
+        Image(
+            painter = painterResource(id = R.drawable.home_guardian_robot),
+            contentDescription = tr(fa, "ربات نگهبان هوشمند AL AI", "AL AI guardian robot"),
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxHeight()
+                .fillMaxWidth(0.77f)
+        )
+    }
 }
 
 
@@ -2480,7 +2494,7 @@ private fun DashboardShortcutCard(
             .clickable(onClick = onClick)
             .background(
                 Brush.verticalGradient(
-                    listOf(Color(0xFF35165B), Color(0xFF1B102F), Color(0xFF170C2B))
+                    listOf(Color(0xFF35165B).copy(alpha = 0.12f), Color(0xFF1B102F).copy(alpha = 0.12f), Color(0xFF170C2B).copy(alpha = 0.12f))
                 ),
                 shape
             )
