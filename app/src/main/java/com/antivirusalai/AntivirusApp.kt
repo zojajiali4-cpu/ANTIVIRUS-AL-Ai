@@ -1302,7 +1302,7 @@ private fun DashboardScreen(
             .padding(horizontal = 10.dp, vertical = 8.dp),
         // Distribute the existing dashboard sections through the available
         // height so the security layers card sits close to the bottom bar.
-        verticalArrangement = Arrangement.spacedBy(13.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         HomeHeroPanel(
             fa = fa,
@@ -1325,7 +1325,7 @@ private fun DashboardScreen(
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(13.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 DashboardShortcutCard(
                     modifier = Modifier.weight(1f).height(65.dp),
