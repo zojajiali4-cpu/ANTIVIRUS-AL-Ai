@@ -1321,67 +1321,77 @@ private fun DashboardScreen(
             .fillMaxWidth()
             .fillMaxHeight()
             .padding(horizontal = 10.dp, vertical = 8.dp),
-        // Distribute the existing dashboard sections through the available
-        // height so the security layers card sits close to the bottom bar.
         verticalArrangement = Arrangement.SpaceBetween
     ) {
-        HomeHeroPanel(
-            fa = fa,
-            scanning = scanning,
-            threatFeedReady = threatFeedReady,
-            hasEvidence = hasEvidence,
-            onOpenScan = onOpenScan,
-            onFileScan = onFileScan
-        )
+        // Keep the hero and every action menu together directly below the
+        // guardian's hand instead of spreading them across the full screen.
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(13.dp)
+        ) {
+            HomeHeroPanel(
+                fa = fa,
+                scanning = scanning,
+                threatFeedReady = threatFeedReady,
+                hasEvidence = hasEvidence,
+                onOpenScan = onOpenScan,
+                onFileScan = onFileScan
+            )
 
-        HomeScanActionCard(
-            title = tr(fa, "اسکن عمیق", "Deep scan"),
-            subtitle = tr(fa, "بررسی گسترده‌تر حافظه و برنامه‌ها", "Scan your device deeply"),
-            icon = "search",
-            height = 60.dp,
-            enabled = !scanning,
-            onClick = onApkScan
-        )
+            HomeScanActionCard(
+                title = tr(fa, "اسکن عمیق", "Deep scan"),
+                subtitle = tr(fa, "بررسی گسترده‌تر حافظه و برنامه‌ها", "Scan your device deeply"),
+                icon = "search",
+                height = 60.dp,
+                enabled = !scanning,
+                onClick = onApkScan
+            )
 
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                DashboardShortcutCard(
-                    modifier = Modifier.weight(1f).height(65.dp),
-                    icon = "clean",
-                    label = tr(fa, "پاک‌سازی", "Cleaner"),
-                    onClick = onOpenCleaner
-                )
-                DashboardShortcutCard(
-                    modifier = Modifier.weight(1f).height(65.dp),
-                    icon = "shield",
-                    label = tr(fa, "محافظ هوشمند", "Smart guard"),
-                    onClick = onOpenTools
-                )
-                DashboardShortcutCard(
-                    modifier = Modifier.weight(1f).height(65.dp),
-                    icon = "lock",
-                    label = tr(fa, "قرنطینه", "Quarantine"),
-                    onClick = onOpenVault
-                )
-                DashboardShortcutCard(
-                    modifier = Modifier.weight(1f).height(65.dp),
-                    icon = "settings",
-                    label = tr(fa, "تنظیمات", "Settings"),
-                    onClick = onOpenSettings
-                )
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    DashboardShortcutCard(
+                        modifier = Modifier.weight(1f).height(65.dp),
+                        icon = "clean",
+                        label = tr(fa, "پاک‌سازی", "Cleaner"),
+                        onClick = onOpenCleaner
+                    )
+                    DashboardShortcutCard(
+                        modifier = Modifier.weight(1f).height(65.dp),
+                        icon = "shield",
+                        label = tr(fa, "محافظ هوشمند", "Smart guard"),
+                        onClick = onOpenTools
+                    )
+                    DashboardShortcutCard(
+                        modifier = Modifier.weight(1f).height(65.dp),
+                        icon = "lock",
+                        label = tr(fa, "قرنطینه", "Quarantine"),
+                        onClick = onOpenVault
+                    )
+                    DashboardShortcutCard(
+                        modifier = Modifier.weight(1f).height(65.dp),
+                        icon = "settings",
+                        label = tr(fa, "تنظیمات", "Settings"),
+                        onClick = onOpenSettings
+                    )
+                }
             }
         }
 
-        HomeCoreLayersCard(
-            fa = fa,
-            protectionEnabled = protectionEnabled,
-            threatFeedReady = threatFeedReady,
-            onClick = onOpenTools
-        )
-        HomeVersionFooter(fa = fa)
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            HomeCoreLayersCard(
+                fa = fa,
+                protectionEnabled = protectionEnabled,
+                threatFeedReady = threatFeedReady,
+                onClick = onOpenTools
+            )
+            HomeVersionFooter(fa = fa)
+        }
     }
 }
 
@@ -1398,11 +1408,12 @@ private fun HomeHeroPanel(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(310.dp)
+                .height(405.dp)
         ) {
             GuardianEarthScene(
                 fa = fa,
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.fillMaxSize(),
+                robotHeight = 310.dp
             )
             Box(
                 modifier = Modifier
@@ -1419,7 +1430,7 @@ private fun HomeHeroPanel(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .fillMaxWidth(0.49f)
-                    .padding(top = 22.dp, end = 4.dp, start = 2.dp),
+                    .padding(top = 72.dp, end = 4.dp, start = 2.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -1446,7 +1457,7 @@ private fun HomeHeroPanel(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(51.dp)
-                        .background(Color(0xFF1A0A35).copy(alpha = 0.10f), RoundedCornerShape(19.dp))
+                        .background(Color(0xFF1A0A35).copy(alpha = 0.30f), RoundedCornerShape(19.dp))
                         .border(1.dp, Color(0xFF9A42F4).copy(alpha = 0.82f), RoundedCornerShape(19.dp)),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceEvenly
@@ -1536,7 +1547,7 @@ private fun HomeScanActionCard(
             .clip(shape)
             .background(
                 Brush.horizontalGradient(
-                    listOf(Color(0xFF24103D).copy(alpha = 0.12f), Color(0xFF170A2A).copy(alpha = 0.12f), Color(0xFF24103D).copy(alpha = 0.12f))
+                    listOf(Color(0xFF24103D).copy(alpha = 0.30f), Color(0xFF170A2A).copy(alpha = 0.30f), Color(0xFF24103D).copy(alpha = 0.30f))
                 ),
                 shape
             )
@@ -1619,7 +1630,7 @@ private fun HomeCoreLayersCard(
             .clip(shape)
             .background(
                 Brush.horizontalGradient(
-                    listOf(Color(0xFF201039).copy(alpha = 0.12f), Color(0xFF170A2B).copy(alpha = 0.12f), Color(0xFF241044).copy(alpha = 0.12f))
+                    listOf(Color(0xFF201039).copy(alpha = 0.30f), Color(0xFF170A2B).copy(alpha = 0.30f), Color(0xFF241044).copy(alpha = 0.30f))
                 ),
                 shape
             )
@@ -1860,7 +1871,8 @@ private fun HomeMenuItem(
 @Composable
 private fun GuardianEarthScene(
     fa: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    robotHeight: Dp? = null
 ) {
     Box(modifier = modifier) {
         Image(
@@ -1869,7 +1881,7 @@ private fun GuardianEarthScene(
             contentScale = ContentScale.Fit,
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .fillMaxHeight()
+                .then(if (robotHeight != null) Modifier.height(robotHeight) else Modifier.fillMaxHeight())
                 .fillMaxWidth(0.77f)
         )
     }
@@ -2505,7 +2517,7 @@ private fun DashboardShortcutCard(
             .clickable(onClick = onClick)
             .background(
                 Brush.verticalGradient(
-                    listOf(Color(0xFF35165B).copy(alpha = 0.12f), Color(0xFF1B102F).copy(alpha = 0.12f), Color(0xFF170C2B).copy(alpha = 0.12f))
+                    listOf(Color(0xFF35165B).copy(alpha = 0.30f), Color(0xFF1B102F).copy(alpha = 0.30f), Color(0xFF170C2B).copy(alpha = 0.30f))
                 ),
                 shape
             )
