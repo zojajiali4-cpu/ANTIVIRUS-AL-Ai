@@ -564,6 +564,7 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
                                     painter = painterResource(id = R.drawable.home_earth_background),
                                     contentDescription = null,
                                     contentScale = ContentScale.Crop,
+                                    filterQuality = FilterQuality.High,
                                     alignment = Alignment.BottomCenter,
                                     modifier = Modifier.fillMaxSize()
                                 )
@@ -592,6 +593,7 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
                             painter = painterResource(id = R.drawable.home_earth_background),
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
+                            filterQuality = FilterQuality.High,
                             modifier = Modifier.fillMaxSize()
                         )
                     }
@@ -1338,6 +1340,9 @@ private fun DashboardScreen(
                 onFileScan = onFileScan
             )
 
+            // 7 mm below the guardian's hand (about 44 dp at Android's reference density).
+            Spacer(Modifier.height(44.dp))
+
             HomeScanActionCard(
                 title = tr(fa, "اسکن عمیق", "Deep scan"),
                 subtitle = tr(fa, "بررسی گسترده‌تر حافظه و برنامه‌ها", "Scan your device deeply"),
@@ -1488,6 +1493,7 @@ private fun HomeHeroPanel(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
+                    .offset(y = 44.dp)
             ) {
                 HomeScanActionCard(
                     title = if (scanning) tr(fa, "در حال اسکن...", "Scanning...") else tr(fa, "اسکن سریع", "Quick scan"),
@@ -1547,7 +1553,7 @@ private fun HomeScanActionCard(
             .clip(shape)
             .background(
                 Brush.horizontalGradient(
-                    listOf(Color(0xFF24103D).copy(alpha = 0.70f), Color(0xFF170A2A).copy(alpha = 0.70f), Color(0xFF24103D).copy(alpha = 0.70f))
+                    listOf(Color(0xFF24103D).copy(alpha = 0.80f), Color(0xFF170A2A).copy(alpha = 0.80f), Color(0xFF24103D).copy(alpha = 0.80f))
                 ),
                 shape
             )
@@ -1630,7 +1636,7 @@ private fun HomeCoreLayersCard(
             .clip(shape)
             .background(
                 Brush.horizontalGradient(
-                    listOf(Color(0xFF201039).copy(alpha = 0.70f), Color(0xFF170A2B).copy(alpha = 0.70f), Color(0xFF241044).copy(alpha = 0.70f))
+                    listOf(Color(0xFF201039).copy(alpha = 0.80f), Color(0xFF170A2B).copy(alpha = 0.80f), Color(0xFF241044).copy(alpha = 0.80f))
                 ),
                 shape
             )
@@ -1879,6 +1885,7 @@ private fun GuardianEarthScene(
             painter = painterResource(id = R.drawable.home_guardian_robot),
             contentDescription = tr(fa, "ربات نگهبان هوشمند AL AI", "AL AI guardian robot"),
             contentScale = ContentScale.Fit,
+            filterQuality = FilterQuality.High,
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .then(if (robotHeight != null) Modifier.height(robotHeight) else Modifier.fillMaxHeight())
@@ -2517,7 +2524,7 @@ private fun DashboardShortcutCard(
             .clickable(onClick = onClick)
             .background(
                 Brush.verticalGradient(
-                    listOf(Color(0xFF35165B).copy(alpha = 0.70f), Color(0xFF1B102F).copy(alpha = 0.70f), Color(0xFF170C2B).copy(alpha = 0.70f))
+                    listOf(Color(0xFF35165B).copy(alpha = 0.80f), Color(0xFF1B102F).copy(alpha = 0.80f), Color(0xFF170C2B).copy(alpha = 0.80f))
                 ),
                 shape
             )
