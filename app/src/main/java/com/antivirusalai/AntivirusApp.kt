@@ -1302,23 +1302,15 @@ private fun DashboardScreen(
             .padding(horizontal = 10.dp, vertical = 8.dp),
         // Distribute the existing dashboard sections through the available
         // height so the security layers card sits close to the bottom bar.
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(13.dp)
     ) {
         HomeHeroPanel(
             fa = fa,
             scanning = scanning,
             threatFeedReady = threatFeedReady,
             hasEvidence = hasEvidence,
-            onOpenScan = onOpenScan
-        )
-
-        HomeScanActionCard(
-            title = if (scanning) tr(fa, "در حال اسکن...", "Scanning...") else tr(fa, "اسکن سریع", "Quick scan"),
-            subtitle = tr(fa, "بررسی فایل‌های قابل‌دسترسی", "Scan accessible files"),
-            icon = "folder",
-            height = 70.dp,
-            enabled = !scanning,
-            onClick = onFileScan
+            onOpenScan = onOpenScan,
+            onFileScan = onFileScan
         )
 
         HomeScanActionCard(
@@ -1377,13 +1369,14 @@ private fun HomeHeroPanel(
     scanning: Boolean,
     threatFeedReady: Boolean,
     hasEvidence: Boolean,
-    onOpenScan: () -> Unit
+    onOpenScan: () -> Unit,
+    onFileScan: () -> Unit
 ) {
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(270.dp)
+                .height(280.dp)
         ) {
             GuardianEarthScene(
                 fa = fa,
@@ -1402,9 +1395,9 @@ private fun HomeHeroPanel(
             )
             Column(
                 modifier = Modifier
-                    .align(Alignment.CenterEnd)
+                    .align(Alignment.TopEnd)
                     .fillMaxWidth(0.49f)
-                    .padding(end = 4.dp, start = 2.dp),
+                    .padding(top = 22.dp, end = 4.dp, start = 2.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -1457,6 +1450,20 @@ private fun HomeHeroPanel(
                         onClick = onOpenScan
                     )
                 }
+            }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+            ) {
+                HomeScanActionCard(
+                    title = if (scanning) tr(fa, "در حال اسکن...", "Scanning...") else tr(fa, "اسکن سریع", "Quick scan"),
+                    subtitle = tr(fa, "بررسی فایل‌های قابل‌دسترسی", "Scan accessible files"),
+                    icon = "folder",
+                    height = 70.dp,
+                    enabled = !scanning,
+                    onClick = onFileScan
+                )
             }
         }
     }
