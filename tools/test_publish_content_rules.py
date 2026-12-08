@@ -23,7 +23,7 @@ class PublishContentRulesTests(unittest.TestCase):
             "description": "Harmless test pattern only.",
         }
         now = 1_800_000_000
-        bundle = publisher.serialize_bundle([rule], key, 42, now)
+        bundle = publisher.serialize_bundle([rule], key, 42, now, key_id="test-publisher-key")
         lines = bundle.decode("utf-8").splitlines()
         self.assertEqual(lines[0], publisher.HEADER)
         self.assertEqual(publisher.HEADER, "ALAI-CONTENT-RULES/2")
