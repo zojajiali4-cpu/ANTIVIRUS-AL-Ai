@@ -553,10 +553,7 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
             Scaffold(
                 containerColor = AppBackground,
                 bottomBar = {
-                    if (!inPictureInPicture &&
-                        displayedTab != MainTab.HOME.key &&
-                        displayedTab != MainTab.SCAN.key
-                    ) {
+                    if (!inPictureInPicture) {
                         MainNavigationBar(
                             activeTab = activeTab,
                             fa = fa,
@@ -648,8 +645,11 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
                     ) {
                         when (displayedTab) {
                             MainTab.HOME.key -> HomeTopBar(
+                                fa = fa,
                                 onMenu = { showHomeMenu = true },
-                                onStore = { activeTab = MainTab.STORE.key }
+                                onLanguageChange = { language = if (fa) "en" else "fa" },
+                                onStore = { activeTab = MainTab.STORE.key },
+                                onSettings = { activeTab = MainTab.SETTINGS.key }
                             )
                             MainTab.SCAN.key -> ScanPageTopBar(
                                 fa = fa,
@@ -677,7 +677,8 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
                                 onOpenTools = { activeTab = MainTab.TOOLS.key },
                                 onOpenStore = { activeTab = MainTab.STORE.key },
                                 onOpenSettings = { activeTab = MainTab.SETTINGS.key },
-                                onOpenVault = { activeTab = MainTab.VAULT.key }
+                                onOpenVault = { activeTab = MainTab.VAULT.key },
+                                onOpenCleaner = { activeTab = MainTab.CLEANER.key }
                             )
 
                             MainTab.SCAN.key -> ScanCenterScreen(
@@ -1227,7 +1228,8 @@ private fun MainNavigationBar(
     onSelect: (MainTab) -> Unit
 ) {
     NavigationBar(
-        containerColor = Color(0xFF171021),
+        modifier = Modifier.fillMaxWidth().height(62.dp),
+        containerColor = Color(0xFF130A23),
         contentColor = TextPrimary,
         tonalElevation = 0.dp
     ) {
@@ -1245,18 +1247,18 @@ private fun MainNavigationBar(
                 icon = {
                     IconArt(
                         item.icon,
-                        tint = if (activeTab == item.tab.key) BrandTeal else TextTertiary,
-                        size = 22.dp
+                        tint = if (activeTab == item.tab.key) Color(0xFFD49AFF) else Color(0xFF9875C5),
+                        size = 13.dp
                     )
                 },
-                label = { Text(item.label, fontSize = 10.sp, maxLines = 1) },
+                label = { Text(item.label, fontSize = 9.sp, maxLines = 1) },
                 alwaysShowLabel = true,
                 colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = BrandTeal,
-                    selectedTextColor = BrandTeal,
-                    indicatorColor = BrandTeal.copy(alpha = 0.11f),
-                    unselectedIconColor = TextTertiary,
-                    unselectedTextColor = TextTertiary
+                    selectedIconColor = Color(0xFFD49AFF),
+                    selectedTextColor = Color(0xFFCE8FFF),
+                    indicatorColor = Color(0xFF6426A2).copy(alpha = 0.48f),
+                    unselectedIconColor = Color(0xFF9875C5),
+                    unselectedTextColor = Color(0xFFA78BCB)
                 )
             )
         }
@@ -1279,254 +1281,481 @@ private fun DashboardScreen(
     onOpenTools: () -> Unit,
     onOpenStore: () -> Unit,
     onOpenSettings: () -> Unit,
-    onOpenVault: () -> Unit
+    onOpenVault: () -> Unit,
+    onOpenCleaner: () -> Unit
 ) {
-    // The home screen follows the user's approved reference layout. Keep the
-    // top brand, full-bleed guardian artwork, scan status, two primary actions,
-    // four shortcuts and version footer in this order.
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        HomeBrandIdentity(fa = fa)
+    val context = LocalContext.current
+    val threatFeedReady = remember(context, threatIntelRefreshGeneration) {
+        ThreatFeedRuntime.currentFeed(context) != null
+    }
+    val hasEvidence = batchReport != null || result != null
 
-        Image(
-            painter = painterResource(id = R.drawable.guardian_earth_hero),
-            contentDescription = tr(fa, "ربات نگهبان در برابر کره زمین", "Guardian robot in front of planet Earth"),
-            contentScale = ContentScale.Fit,
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(360f / 267f)
-                .background(Color(0xFF090820))
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 10.dp, vertical = 2.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        HomeHeroPanel(
+            fa = fa,
+            scanning = scanning,
+            threatFeedReady = threatFeedReady,
+            hasEvidence = hasEvidence,
+            onOpenScan = onOpenScan
         )
 
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp)
-                .offset(y = (-5).dp)
-        ) {
-            HomeSafetyStatusCard(
-                fa = fa,
-                scanning = scanning,
-                report = batchReport,
-                onOpenScan = onOpenScan
-            )
-        }
+        HomeScanActionCard(
+            title = if (scanning) tr(fa, "در حال اسکن...", "Scanning...") else tr(fa, "اسکن سریع", "Quick scan"),
+            subtitle = tr(fa, "بررسی فایل‌های قابل‌دسترسی", "Scan accessible files"),
+            icon = "folder",
+            height = 70.dp,
+            enabled = !scanning,
+            onClick = onFileScan
+        )
 
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Button(
-                onClick = onFileScan,
-                enabled = !scanning,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(70.dp)
-                    .background(
-                        Brush.horizontalGradient(
-                            listOf(Color(0xFFEBD7FF), Color(0xFFC28AFF), Color(0xFF8A36E8))
-                        ),
-                        RoundedCornerShape(23.dp)
-                    ),
-                shape = RoundedCornerShape(23.dp),
-                contentPadding = PaddingValues(horizontal = 20.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Color.Transparent,
-                    contentColor = Color(0xFF2D1248),
-                    disabledContainerColor = Color(0xFF714B91),
-                    disabledContentColor = Color(0xFFE8D8F8)
-                ),
-                elevation = ButtonDefaults.buttonElevation(
-                    defaultElevation = 0.dp,
-                    pressedElevation = 0.dp,
-                    disabledElevation = 0.dp
-                )
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconArt("lightning", tint = Color(0xFF4F1C82), size = 34.dp)
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            if (scanning) tr(fa, "در حال اسکن…", "Scanning…") else tr(fa, "اسکن سریع", "Quick scan"),
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                        Text(
-                            tr(fa, "بررسی سریع فایل‌ها و برنامه‌ها", "Quick check of files and apps"),
-                            fontSize = 10.sp,
-                            color = Color(0xFF4B2769)
-                        )
-                    }
-                    IconArt("chevron", tint = Color(0xFF4F1C82), size = 30.dp)
-                }
-            }
+        HomeScanActionCard(
+            title = tr(fa, "اسکن عمیق", "Deep scan"),
+            subtitle = tr(fa, "بررسی گسترده‌تر حافظه و برنامه‌ها", "Scan your device deeply"),
+            icon = "search",
+            height = 60.dp,
+            enabled = !scanning,
+            onClick = onApkScan
+        )
 
-            OutlinedButton(
-                onClick = onApkScan,
-                enabled = !scanning,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(64.dp),
-                shape = RoundedCornerShape(22.dp),
-                contentPadding = PaddingValues(horizontal = 20.dp),
-                border = androidx.compose.foundation.BorderStroke(
-                    1.4.dp,
-                    Color(0xFFD8B6FF).copy(alpha = 0.56f)
-                ),
-                colors = ButtonDefaults.outlinedButtonColors(
-                    containerColor = Color(0xFF170D2B).copy(alpha = 0.30f),
-                    contentColor = Color(0xFFF0E1FF),
-                    disabledContentColor = TextTertiary
-                )
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconArt("search", tint = Color(0xFFDAB8FF), size = 33.dp)
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(tr(fa, "اسکن عمیق", "Deep scan"), fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                        Text(
-                            tr(fa, "تحلیل گسترده‌تر حافظه و برنامه‌ها", "Broader storage and app analysis"),
-                            fontSize = 10.sp,
-                            color = TextSecondary
-                        )
-                    }
-                    IconArt("chevron", tint = Color(0xFFDAB8FF), size = 30.dp)
-                }
+                DashboardShortcutCard(
+                    modifier = Modifier.weight(1f).height(65.dp),
+                    icon = "clean",
+                    label = tr(fa, "پاک‌سازی", "Cleaner"),
+                    onClick = onOpenCleaner
+                )
+                DashboardShortcutCard(
+                    modifier = Modifier.weight(1f).height(65.dp),
+                    icon = "shield",
+                    label = tr(fa, "محافظ هوشمند", "Smart guard"),
+                    onClick = onOpenTools
+                )
+                DashboardShortcutCard(
+                    modifier = Modifier.weight(1f).height(65.dp),
+                    icon = "lock",
+                    label = tr(fa, "قرنطینه", "Quarantine"),
+                    onClick = onOpenVault
+                )
+                DashboardShortcutCard(
+                    modifier = Modifier.weight(1f).height(65.dp),
+                    icon = "settings",
+                    label = tr(fa, "تنظیمات", "Settings"),
+                    onClick = onOpenSettings
+                )
             }
         }
 
+        HomeCoreLayersCard(
+            fa = fa,
+            protectionEnabled = protectionEnabled,
+            threatFeedReady = threatFeedReady,
+            onClick = onOpenTools
+        )
+    }
+}
+
+@Composable
+private fun HomeHeroPanel(
+    fa: Boolean,
+    scanning: Boolean,
+    threatFeedReady: Boolean,
+    hasEvidence: Boolean,
+    onOpenScan: () -> Unit
+) {
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 18.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                .height(146.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            DashboardShortcutCard(
-                modifier = Modifier.weight(1f).height(91.dp),
-                icon = "scan",
-                label = tr(fa, "گزارش‌ها", "Reports"),
-                onClick = onOpenScan
+            Box(
+                modifier = Modifier
+                    .weight(1.12f)
+                    .fillMaxHeight(),
+                contentAlignment = Alignment.Center
+            ) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val center = Offset(size.width * 0.5f, size.height * 0.54f)
+                    val radius = size.minDimension * 0.55f
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            listOf(
+                                Color(0xFF8A35F2).copy(alpha = 0.28f),
+                                Color(0xFF40116F).copy(alpha = 0.16f),
+                                Color.Transparent
+                            ),
+                            center = center,
+                            radius = radius
+                        ),
+                        radius = radius,
+                        center = center
+                    )
+                    drawCircle(
+                        color = Color(0xFFB76CFF).copy(alpha = 0.24f),
+                        radius = size.minDimension * 0.49f,
+                        center = center,
+                        style = Stroke(width = 1.dp.toPx())
+                    )
+                }
+                GuardianEarthScene(
+                    fa = fa,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 1.dp, end = 3.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                Text(
+                    tr(fa, "نگهبان دیجیتال شما", "Your digital guardian"),
+                    color = TextPrimary,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    softWrap = false
+                )
+                Text(
+                    tr(
+                        fa,
+                        "نمایی روشن از امنیت و ابزارهای دستگاه",
+                        "A clear view of your device security and tools"
+                    ),
+                    color = Color(0xFFC9B1E8),
+                    fontSize = 10.sp,
+                    lineHeight = 14.sp,
+                    textAlign = TextAlign.Center
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(51.dp)
+                        .background(Color(0xFF1A0A35).copy(alpha = 0.88f), RoundedCornerShape(19.dp))
+                        .border(1.dp, Color(0xFF9A42F4).copy(alpha = 0.82f), RoundedCornerShape(19.dp)),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    HomeHeroProofCell(
+                        icon = "lock",
+                        label = "LOCAL",
+                        modifier = Modifier.weight(1f),
+                        onClick = onOpenScan
+                    )
+                    Box(Modifier.width(1.dp).height(28.dp).background(Color(0xFF9D54EB).copy(alpha = 0.65f)))
+                    HomeHeroProofCell(
+                        icon = "activity",
+                        label = if (scanning) tr(fa, "اسکن", "SCAN") else "CLEAR",
+                        modifier = Modifier.weight(1f),
+                        onClick = onOpenScan
+                    )
+                    Box(Modifier.width(1.dp).height(28.dp).background(Color(0xFF9D54EB).copy(alpha = 0.65f)))
+                    HomeHeroProofCell(
+                        icon = "check",
+                        label = if (hasEvidence) tr(fa, "شواهد", "EVIDENCE") else "EVIDENCE",
+                        modifier = Modifier.weight(1f),
+                        onClick = onOpenScan
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeHeroProofCell(
+    icon: String,
+    label: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier = modifier
+            .fillMaxHeight()
+            .clickable(onClick = onClick)
+            .padding(vertical = 5.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        IconArt(icon, tint = Color(0xFFD9B8FF), size = 9.dp)
+        Text(
+            label,
+            color = Color(0xFFF0E6FF),
+            fontSize = 7.5.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            textAlign = TextAlign.Center
+        )
+    }
+}
+
+@Composable
+private fun HomeScanActionCard(
+    title: String,
+    subtitle: String,
+    icon: String,
+    height: Dp,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    val shape = RoundedCornerShape(23.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(height)
+            .clip(shape)
+            .background(
+                Brush.horizontalGradient(
+                    listOf(Color(0xFF24103D), Color(0xFF170A2A), Color(0xFF24103D))
+                ),
+                shape
             )
-            DashboardShortcutCard(
-                modifier = Modifier.weight(1f).height(91.dp),
-                icon = "shield",
-                label = tr(fa, "محافظت هوشمند", "Smart guard"),
-                onClick = onOpenTools
-            )
-            DashboardShortcutCard(
-                modifier = Modifier.weight(1f).height(91.dp),
-                icon = "lock",
-                label = tr(fa, "قرنطینه", "Quarantine"),
-                onClick = onOpenVault
-            )
-            DashboardShortcutCard(
-                modifier = Modifier.weight(1f).height(91.dp),
-                icon = "settings",
-                label = tr(fa, "تنظیمات", "Settings"),
-                onClick = onOpenSettings
+            .border(1.dp, Color(0xFF9A35F1).copy(alpha = 0.95f), shape)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Box(
+            modifier = Modifier.size(if (height >= 68.dp) 58.dp else 54.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Canvas(Modifier.fillMaxSize()) {
+                val center = Offset(size.width / 2f, size.height / 2f)
+                drawCircle(
+                    color = Color(0xFFB44BFF).copy(alpha = 0.13f),
+                    radius = size.minDimension * 0.49f
+                )
+                drawCircle(
+                    color = Color(0xFFB85DFF).copy(alpha = 0.82f),
+                    radius = size.minDimension * 0.43f,
+                    style = Stroke(width = 1.8.dp.toPx())
+                )
+                drawCircle(
+                    color = Color(0xFF7E2AD6).copy(alpha = 0.70f),
+                    radius = size.minDimension * 0.34f,
+                    style = Stroke(width = 0.8.dp.toPx())
+                )
+                drawCircle(
+                    color = Color(0xFFD7A4FF).copy(alpha = 0.18f),
+                    radius = size.minDimension * 0.27f,
+                    style = Stroke(width = 0.6.dp.toPx())
+                )
+            }
+            IconArt(icon, tint = Color(0xFFDCC1FF), size = 14.dp)
+        }
+
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(title, color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+            Text(
+                subtitle,
+                color = Color(0xFFC2AAE5),
+                fontSize = 10.sp,
+                lineHeight = 13.sp,
+                maxLines = 2
             )
         }
 
-        HomeVersionFooter(fa = fa)
+        Box(
+            modifier = Modifier
+                .size(31.dp)
+                .background(
+                    Brush.linearGradient(listOf(Color(0xFF8B22EE), Color(0xFF5C0CC7))),
+                    CircleShape
+                )
+                .border(1.dp, Color(0xFFD8B4FF).copy(alpha = 0.55f), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            IconArt("chevron", tint = Color.White, size = 9.dp)
+        }
+    }
+}
+
+@Composable
+private fun HomeCoreLayersCard(
+    fa: Boolean,
+    protectionEnabled: Boolean,
+    threatFeedReady: Boolean,
+    onClick: () -> Unit
+) {
+    val shape = RoundedCornerShape(20.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(46.dp)
+            .clip(shape)
+            .background(
+                Brush.horizontalGradient(
+                    listOf(Color(0xFF201039), Color(0xFF170A2B), Color(0xFF241044))
+                ),
+                shape
+            )
+            .border(1.dp, Color(0xFF7624C8).copy(alpha = 0.9f), shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        IconArt("shield_lightning", tint = Color(0xFFD7AEFF), size = 15.dp)
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(1.dp)
+        ) {
+            Text(
+                tr(fa, "لایه‌های امنیتی", "Security layers"),
+                color = TextPrimary,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1
+            )
+            Text(
+                tr(fa, "وضعیت زنده قابلیت‌های پیاده‌سازی‌شده", "Live status of implemented capabilities"),
+                color = Color(0xFFC1A8E3),
+                fontSize = 8.sp,
+                maxLines = 1
+            )
+        }
+        val stateLabel = when {
+            protectionEnabled && threatFeedReady -> tr(fa, "محافظت فعال", "Guard active")
+            protectionEnabled -> tr(fa, "محافظت روشن", "Protection on")
+            threatFeedReady -> tr(fa, "بانک آماده", "Intel ready")
+            else -> tr(fa, "هسته آماده", "Core ready")
+        }
+        Row(
+            modifier = Modifier
+                .background(Color(0xFF063A27).copy(alpha = 0.76f), RoundedCornerShape(50))
+                .border(1.dp, Color(0xFF24E77C).copy(alpha = 0.74f), RoundedCornerShape(50))
+                .padding(horizontal = 8.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Box(
+                Modifier
+                    .size(7.dp)
+                    .background(Color(0xFF25F57E), CircleShape)
+            )
+            Text(
+                stateLabel,
+                color = Color(0xFF35F18B),
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
+        }
     }
 }
 
 @Composable
 private fun HomeTopBar(
+    fa: Boolean,
     onMenu: () -> Unit,
-    onStore: () -> Unit
+    onLanguageChange: () -> Unit,
+    onStore: () -> Unit,
+    onSettings: () -> Unit
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 22.dp, end = 22.dp, top = 7.dp, bottom = 5.dp)
-            .height(49.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        HomeHeaderAction(icon = "crown", onClick = onStore)
-        HomeHeaderAction(onClick = onMenu, menu = true)
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 3.dp)
+                .height(42.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable(onClick = onMenu),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(11.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(39.dp)
+                        .background(
+                            Brush.linearGradient(
+                                listOf(Color(0xFFD78CFF), Color(0xFF8C32F4), Color(0xFF4F159D))
+                            ),
+                            RoundedCornerShape(14.dp)
+                        )
+                        .border(1.dp, Color(0xFFE9D4FF).copy(alpha = 0.55f), RoundedCornerShape(14.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    EnergyShieldMark(Modifier.size(31.dp))
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text(
+                        "Antivirus AL AI",
+                        color = TextPrimary,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 0.1.sp,
+                        maxLines = 1
+                    )
+                    Text(
+                        tr(fa, "امنیت هوشمند • همیشه همراه شما", "Smart Security • Always With You"),
+                        color = Color(0xFFC6A5EF),
+                        fontSize = 9.sp,
+                        maxLines = 1
+                    )
+                }
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                HomeHeaderAction(label = if (fa) "EN" else "فا", onClick = onLanguageChange)
+                HomeHeaderAction(icon = "store", onClick = onStore)
+                HomeHeaderAction(icon = "settings", onClick = onSettings)
+            }
+        }
     }
 }
 
 @Composable
 private fun HomeHeaderAction(
+    label: String? = null,
     icon: String? = null,
-    menu: Boolean = false,
     onClick: () -> Unit
 ) {
+    val shape = RoundedCornerShape(10.dp)
     Box(
-        modifier = Modifier
-            .size(48.dp)
-            .background(Color(0xFF1B102D).copy(alpha = 0.72f), RoundedCornerShape(17.dp))
-            .border(1.dp, Color(0xFFB77AFF).copy(alpha = 0.30f), RoundedCornerShape(17.dp))
+        modifier = (if (label != null) Modifier.width(31.dp).height(27.dp) else Modifier.size(31.dp))
+            .clip(shape)
+            .background(
+                if (label != null) Color(0xFF16082A) else Color.Transparent,
+                shape
+            )
+            .border(
+                1.dp,
+                if (label != null) Color(0xFF7822C6) else Color.Transparent,
+                shape
+            )
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        if (menu) {
-            Canvas(Modifier.size(25.dp)) {
-                val stroke = 1.8.dp.toPx()
-                listOf(5f, 12f, 19f).forEach { y ->
-                    drawLine(
-                        color = Color(0xFFD7B5FF),
-                        start = Offset(2.dp.toPx(), y.dp.toPx()),
-                        end = Offset(size.width - 2.dp.toPx(), y.dp.toPx()),
-                        strokeWidth = stroke,
-                        cap = StrokeCap.Round
-                    )
-                }
-            }
+        if (label != null) {
+            Text(label, color = Color(0xFFE0C6FF), fontSize = 10.sp, fontWeight = FontWeight.Bold)
         } else {
-            IconArt(icon.orEmpty(), tint = Color(0xFFD7A1FF), size = 32.dp)
+            IconArt(icon.orEmpty(), tint = Color(0xFFC58AFF), size = 14.dp)
         }
-    }
-}
-
-@Composable
-private fun HomeBrandIdentity(fa: Boolean) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 4.dp, bottom = 2.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(5.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .size(66.dp)
-                .background(
-                    Brush.linearGradient(
-                        listOf(Color(0xFFE3C0FF), Color(0xFFAA5CFA), Color(0xFF6426B9))
-                    ),
-                    RoundedCornerShape(23.dp)
-                )
-                .border(1.dp, Color.White.copy(alpha = 0.23f), RoundedCornerShape(23.dp)),
-            contentAlignment = Alignment.Center
-        ) {
-            EnergyShieldMark(Modifier.size(42.dp))
-        }
-        Text(
-            "ANTIVIRUS AL AI",
-            color = TextPrimary,
-            fontSize = 23.sp,
-            fontWeight = FontWeight.ExtraBold,
-            letterSpacing = 0.3.sp
-        )
-        Text(
-            tr(fa, "امنیت هوشمند • همیشه همراه شما", "Smart security • Always with you"),
-            color = TextSecondary,
-            fontSize = 11.sp
-        )
     }
 }
 
@@ -2249,24 +2478,26 @@ private fun DashboardShortcutCard(
     label: String,
     onClick: () -> Unit
 ) {
+    val shape = RoundedCornerShape(18.dp)
     Column(
         modifier = modifier
+            .clip(shape)
             .clickable(onClick = onClick)
             .background(
                 Brush.verticalGradient(
-                    listOf(Color(0xFF35165B), Color(0xFF1B102F))
+                    listOf(Color(0xFF35165B), Color(0xFF1B102F), Color(0xFF170C2B))
                 ),
-                RoundedCornerShape(20.dp)
+                shape
             )
-            .border(1.dp, Color(0xFFB77AFF).copy(alpha = 0.30f), RoundedCornerShape(20.dp))
-            .padding(horizontal = 3.dp, vertical = 11.dp),
+            .border(1.dp, Color(0xFF922BEA).copy(alpha = 0.90f), shape)
+            .padding(horizontal = 2.dp, vertical = 5.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
-        IconArt(icon, tint = Color(0xFFD8B6FF), size = 34.dp)
+        IconArt(icon, tint = Color(0xFFE0C2FF), size = 14.dp)
         Text(
             label,
-            color = Color(0xFFE8D8FA),
+            color = Color(0xFFF0E5FF),
             fontSize = 9.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
