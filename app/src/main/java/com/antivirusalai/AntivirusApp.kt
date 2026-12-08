@@ -1325,7 +1325,7 @@ private fun DashboardScreen(
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                horizontalArrangement = Arrangement.spacedBy(13.dp)
             ) {
                 DashboardShortcutCard(
                     modifier = Modifier.weight(1f).height(65.dp),
