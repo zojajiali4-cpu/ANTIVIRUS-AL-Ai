@@ -902,7 +902,7 @@ export default { async fetch(req,env){
      if(e.message==="BODY_TOO_LARGE") return out({error:"BODY_TOO_LARGE"},400);
      if(e.message==="INVALID_UTF8") return out({error:"INVALID_UTF8"},400);
      if(e.message==="INVALID_FEED_SIZE"||e.message==="INVALID_FEED_FORMAT"||e.message==="INVALID_FEED_DATES"||e.message==="INVALID_BASE64"||e.message==="INVALID_DER_SIGNATURE"||e.message==="INVALID_FEED_SIGNATURE"||e.message==="UNTRUSTED_FEED_KEY") return out({error:e.message},400);
-     if(e.message==="FEED_VERIFICATION_NOT_CONFIGURED"||e.message==="FEED_PUBLIC_KEY_INVALID") return out({error:e.message},503);
+     if(e.message==="FEED_VERIFICATION_NOT_CONFIGURED"||e.message==="FEED_PUBLIC_KEY_INVALID"||e.message==="INVALID_FEED_KEYRING") return out({error:e.message},503);
      if(e instanceof SyntaxError) return out({error:"INVALID_JSON"},400);
      return out({error:"FEED_PUBLISH_STORAGE_UNAVAILABLE"},503);
    }
