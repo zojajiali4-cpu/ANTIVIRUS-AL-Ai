@@ -634,14 +634,17 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
+                            // Home uses the full space above the fixed bottom navigation.
+                            // Other destinations keep their normal scroll behaviour.
+                            .then(
+                                if (displayedTab == MainTab.HOME.key) Modifier
+                                else Modifier.verticalScroll(rememberScrollState())
+                            )
                             .padding(
                                 horizontal = if (displayedTab == MainTab.HOME.key) 0.dp else 18.dp,
                                 vertical = if (displayedTab == MainTab.HOME.key) 0.dp else 15.dp
                             ),
-                        verticalArrangement = Arrangement.spacedBy(
-                            if (displayedTab == MainTab.HOME.key) 0.dp else 22.dp
-                        )
+                        verticalArrangement = Arrangement.Top
                     ) {
                         when (displayedTab) {
                             MainTab.HOME.key -> HomeTopBar(
@@ -665,6 +668,7 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
 
                         when (displayedTab) {
                             MainTab.HOME.key -> DashboardScreen(
+                                modifier = Modifier.weight(1f),
                                 fa = fa,
                                 threatIntelRefreshGeneration = threatIntelRefreshGeneration,
                                 scanning = scanning,
@@ -1269,6 +1273,7 @@ private data class NavItem(val tab: MainTab, val icon: String, val label: String
 
 @Composable
 private fun DashboardScreen(
+    modifier: Modifier = Modifier,
     fa: Boolean,
     threatIntelRefreshGeneration: Int,
     scanning: Boolean,
@@ -1291,10 +1296,13 @@ private fun DashboardScreen(
     val hasEvidence = batchReport != null || result != null
 
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 10.dp, vertical = 2.dp),
-        verticalArrangement = Arrangement.spacedBy(7.dp)
+            .fillMaxHeight()
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        // Distribute the existing dashboard sections through the available
+        // height so the security layers card sits close to the bottom bar.
+        verticalArrangement = Arrangement.SpaceBetween
     ) {
         HomeHeroPanel(
             fa = fa,
