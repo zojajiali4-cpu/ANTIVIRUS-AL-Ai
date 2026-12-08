@@ -1302,7 +1302,7 @@ private fun DashboardScreen(
             .padding(horizontal = 10.dp, vertical = 8.dp),
         // Distribute the existing dashboard sections through the available
         // height so the security layers card sits close to the bottom bar.
-        verticalArrangement = Arrangement.SpaceBetween
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         HomeHeroPanel(
             fa = fa,
@@ -1380,62 +1380,41 @@ private fun HomeHeroPanel(
     onOpenScan: () -> Unit
 ) {
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        Row(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(146.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .height(270.dp)
         ) {
+            GuardianEarthScene(
+                fa = fa,
+                modifier = Modifier.fillMaxSize()
+            )
             Box(
                 modifier = Modifier
-                    .weight(1.30f)
-                    .fillMaxHeight(),
-                contentAlignment = Alignment.Center
-            ) {
-                Canvas(Modifier.fillMaxSize()) {
-                    val center = Offset(size.width * 0.5f, size.height * 0.54f)
-                    val radius = size.minDimension * 0.55f
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            listOf(
-                                Color(0xFF8A35F2).copy(alpha = 0.28f),
-                                Color(0xFF40116F).copy(alpha = 0.16f),
-                                Color.Transparent
-                            ),
-                            center = center,
-                            radius = radius
-                        ),
-                        radius = radius,
-                        center = center
+                    .fillMaxSize()
+                    .background(
+                        Brush.horizontalGradient(
+                            0f to Color.Transparent,
+                            0.42f to Color(0xFF100522).copy(alpha = 0.10f),
+                            1f to Color(0xFF100522).copy(alpha = 0.78f)
+                        )
                     )
-                    drawCircle(
-                        color = Color(0xFFB76CFF).copy(alpha = 0.24f),
-                        radius = size.minDimension * 0.49f,
-                        center = center,
-                        style = Stroke(width = 1.dp.toPx())
-                    )
-                }
-                GuardianEarthScene(
-                    fa = fa,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
-
+            )
             Column(
                 modifier = Modifier
-                    .weight(1f)
-                    .padding(start = 1.dp, end = 3.dp),
+                    .align(Alignment.CenterEnd)
+                    .fillMaxWidth(0.49f)
+                    .padding(end = 4.dp, start = 2.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(7.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
                     tr(fa, "نگهبان دیجیتال شما", "Your digital guardian"),
                     color = TextPrimary,
-                    fontSize = 16.sp,
+                    fontSize = 17.sp,
                     fontWeight = FontWeight.ExtraBold,
                     textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    softWrap = false
+                    maxLines = 2
                 )
                 Text(
                     tr(
@@ -1482,6 +1461,7 @@ private fun HomeHeroPanel(
         }
     }
 }
+
 
 @Composable
 private fun HomeHeroProofCell(
