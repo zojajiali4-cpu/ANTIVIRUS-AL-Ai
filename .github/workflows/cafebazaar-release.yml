@@ -77,8 +77,8 @@ jobs:
           test -s "$KEYSTORE"
           keytool -list -keystore "$KEYSTORE" -storepass "$ALAI_RELEASE_STORE_PASSWORD" -alias "$ALAI_RELEASE_KEY_ALIAS" >/dev/null
           echo "ALAI_RELEASE_STORE_FILE=$KEYSTORE" >> "$GITHUB_ENV"
-          VERSION_CODE=4
-          VERSION_NAME="0.4.0"
+          VERSION_CODE=5
+          VERSION_NAME="0.4.01"
           echo "ALAI_VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
           echo "ALAI_VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
           echo "Building update version $VERSION_NAME (versionCode $VERSION_CODE)."
