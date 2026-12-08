@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -190,9 +191,10 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
     }
     val accessGranted = billingUiState.entitled &&
         (billingUiState.expiresAtEpochMillis?.let { it > System.currentTimeMillis() } == true)
-    // If an entitlement expires while a protected maintenance screen is open, return to the store.
+    // Basic on-device scans and the Cleaner remain free. Only the encrypted
+    // quarantine vault is PLUS-gated.
     LaunchedEffect(accessGranted) {
-        if (!accessGranted && (activeTab == MainTab.CLEANER.key || activeTab == MainTab.VAULT.key)) {
+        if (!accessGranted && activeTab == MainTab.VAULT.key) {
             activeTab = MainTab.STORE.key
         }
     }
@@ -370,12 +372,6 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
     }
 
     val executeDeviceScan: (Boolean) -> Unit = { deep ->
-        if (!accessGranted) {
-            scanning = false
-            ScanRuntime.isActive = false
-            batchProgress = null
-            activeTab = MainTab.STORE.key
-        } else {
         val startedAt = System.currentTimeMillis()
         scanStartedAtMs = startedAt
         scanElapsedMs = 0L
@@ -415,7 +411,6 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
             batchProgress = null
             errorMessage = error.message
                 ?: tr(fa, "کار پس‌زمینهٔ اسکن شروع نشد.", "The background scan could not be started.")
-        }
         }
     }
 
@@ -466,10 +461,10 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
         }
     }
 
+    // Quick and deep on-device scans are core free features. They still
+    // require Android storage access and the user's revocable app-inventory consent.
     val launchDeviceScan: (Boolean) -> Unit = { deep ->
-        if (!accessGranted) {
-            activeTab = MainTab.STORE.key
-        } else if (!scanning) {
+        if (!scanning) {
             pendingDeepScan = deep
             if (!appInventoryConsent) {
                 pendingInventoryConsentAction = AppInventoryConsentAction.DEVICE_SCAN
@@ -558,7 +553,10 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
             Scaffold(
                 containerColor = AppBackground,
                 bottomBar = {
-                    if (!inPictureInPicture && displayedTab != MainTab.HOME.key) {
+                    if (!inPictureInPicture &&
+                        displayedTab != MainTab.HOME.key &&
+                        displayedTab != MainTab.SCAN.key
+                    ) {
                         MainNavigationBar(
                             activeTab = activeTab,
                             fa = fa,
@@ -628,7 +626,7 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
                             )
                         }
                     }
-                    if (inPictureInPicture && accessGranted) {
+                    if (inPictureInPicture && scanning) {
                         ScanPictureInPicturePreview(
                             fa = fa,
                             progress = scanProgress,
@@ -648,13 +646,17 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
                             if (displayedTab == MainTab.HOME.key) 0.dp else 22.dp
                         )
                     ) {
-                        if (displayedTab == MainTab.HOME.key) {
-                            HomeTopBar(
+                        when (displayedTab) {
+                            MainTab.HOME.key -> HomeTopBar(
                                 onMenu = { showHomeMenu = true },
                                 onStore = { activeTab = MainTab.STORE.key }
                             )
-                        } else {
-                            BrandHeader(
+                            MainTab.SCAN.key -> ScanPageTopBar(
+                                fa = fa,
+                                onBack = { activeTab = MainTab.HOME.key },
+                                onSettings = { activeTab = MainTab.SETTINGS.key }
+                            )
+                            else -> BrandHeader(
                                 fa = fa,
                                 onLanguageChange = { language = if (fa) "en" else "fa" },
                                 onSettings = { activeTab = MainTab.SETTINGS.key }
@@ -716,7 +718,7 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
                                 onToggleProtection = toggleProtection,
                                 onOpenScan = { activeTab = MainTab.SCAN.key },
                                 onOpenVault = { activeTab = if (accessGranted) MainTab.VAULT.key else MainTab.STORE.key },
-                                onOpenCleaner = { activeTab = if (accessGranted) MainTab.CLEANER.key else MainTab.STORE.key }
+                                onOpenCleaner = { activeTab = MainTab.CLEANER.key }
                             )
 
                             MainTab.CLEANER.key -> CleanerScreen(
@@ -1180,6 +1182,45 @@ private fun HeaderAction(
 }
 
 @Composable
+private fun ScanPageTopBar(
+    fa: Boolean,
+    onBack: () -> Unit,
+    onSettings: () -> Unit
+) {
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 1.dp)
+                .height(48.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                modifier = Modifier.size(42.dp).clickable(onClick = onBack),
+                color = Color(0xFF211337),
+                shape = RoundedCornerShape(14.dp),
+                border = androidx.compose.foundation.BorderStroke(
+                    1.dp, Color(0xFFB77AFF).copy(alpha = 0.26f)
+                )
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text("‹", color = Color(0xFFD8B6FF), fontSize = 31.sp, fontWeight = FontWeight.Light)
+                }
+            }
+            Text(
+                tr(fa, "در حال اسکن...", "Scan center"),
+                color = TextPrimary,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center
+            )
+            HomeHeaderAction(icon = "settings", onClick = onSettings)
+        }
+    }
+}
+
+@Composable
 private fun MainNavigationBar(
     activeTab: String,
     fa: Boolean,
@@ -1252,10 +1293,11 @@ private fun DashboardScreen(
         Image(
             painter = painterResource(id = R.drawable.guardian_earth_hero),
             contentDescription = tr(fa, "ربات نگهبان در برابر کره زمین", "Guardian robot in front of planet Earth"),
-            contentScale = ContentScale.FillBounds,
+            contentScale = ContentScale.Fit,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(232.dp)
+                .aspectRatio(360f / 267f)
+                .background(Color(0xFF090820))
         )
 
         Box(
