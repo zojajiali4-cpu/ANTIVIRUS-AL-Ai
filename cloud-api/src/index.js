@@ -109,7 +109,12 @@ function derEcdsaToRaw(der){
 }
 
 async function verifyPublishedFeed(payloadText,env,now){
- if(typeof env.FEED_PUBLIC_KEY_B64!=="string"||typeof env.FEED_KEY_ID!=="string"||!KEY_ID.test(env.FEED_KEY_ID)){
+ const hasConfiguredKeyring = typeof env.FEED_TRUSTED_KEYS_JSON === "string" && env.FEED_TRUSTED_KEYS_JSON.trim().length > 0;
+ const hasLegacyActivePair = typeof env.FEED_PUBLIC_KEY_B64 === "string" &&
+   typeof env.FEED_KEY_ID === "string" && KEY_ID.test(env.FEED_KEY_ID);
+ const hasRetainedLegacyPair = typeof env.FEED_LEGACY_PUBLIC_KEY_B64 === "string" &&
+   typeof env.FEED_LEGACY_KEY_ID === "string" && KEY_ID.test(env.FEED_LEGACY_KEY_ID);
+ if(!hasConfiguredKeyring&&!hasLegacyActivePair&&!hasRetainedLegacyPair){
    throw Error("FEED_VERIFICATION_NOT_CONFIGURED");
  }
  if(typeof payloadText!=="string"||!payloadText.length||new TextEncoder().encode(payloadText).byteLength>MAX_FEED_BYTES) throw Error("INVALID_FEED_SIZE");
@@ -121,7 +126,28 @@ async function verifyPublishedFeed(payloadText,env,now){
  const header=lines;
  if(!["ALAI-THREAT-FEED/1","ALAI-THREAT-FEED/2"].includes(header[0])) throw Error("INVALID_FEED_FORMAT");
  const keyId=header[1]?.startsWith("key_id=")?header[1].slice(7):"";
- if(!KEY_ID.test(keyId)||keyId!==env.FEED_KEY_ID) throw Error("UNTRUSTED_FEED_KEY");
+
+ // Public keys may be supplied as one JSON keyring or as backwards-compatible
+ // active/legacy environment pairs. Only the exact key ID in the signed header
+ // selects a verifier; unknown IDs never fall back to another key.
+ const trustedPublicKeys = Object.create(null);
+ if(hasConfiguredKeyring){
+   let parsed;
+   try{parsed=JSON.parse(env.FEED_TRUSTED_KEYS_JSON);}
+   catch{throw Error("INVALID_FEED_KEYRING");}
+   if(!parsed||typeof parsed!=="object"||Array.isArray(parsed)) throw Error("INVALID_FEED_KEYRING");
+   for(const [id,value] of Object.entries(parsed)){
+     if(!KEY_ID.test(id)||typeof value!=="string"||!value.length) throw Error("INVALID_FEED_KEYRING");
+     trustedPublicKeys[id]=value;
+   }
+ }else{
+   if(hasLegacyActivePair) trustedPublicKeys[env.FEED_KEY_ID]=env.FEED_PUBLIC_KEY_B64;
+   if(hasRetainedLegacyPair) trustedPublicKeys[env.FEED_LEGACY_KEY_ID]=env.FEED_LEGACY_PUBLIC_KEY_B64;
+ }
+ const publicKeyB64 = KEY_ID.test(keyId)&&Object.hasOwn(trustedPublicKeys,keyId)
+   ? trustedPublicKeys[keyId] : null;
+ if(typeof publicKeyB64!=="string"||!publicKeyB64.length) throw Error("UNTRUSTED_FEED_KEY");
+
  const parsePositive=(line,prefix)=>{
    if(typeof line!=="string"||!line.startsWith(prefix)) throw Error("INVALID_FEED_FORMAT");
    const raw=line.slice(prefix.length);
@@ -134,7 +160,7 @@ async function verifyPublishedFeed(payloadText,env,now){
  if(issued>now+300||expires<=now||expires<=issued||expires-issued>MAX_FEED_LIFETIME_SECONDS) throw Error("INVALID_FEED_DATES");
  const signature=decodeBase64(signatureLine.slice(10));
  const signedPayload=new TextEncoder().encode(header.join("\n")+"\n");
- const spki=decodeBase64(env.FEED_PUBLIC_KEY_B64);
+ const spki=decodeBase64(publicKeyB64);
  let publicKey;
  try{publicKey=await crypto.subtle.importKey("spki",spki,{name:"ECDSA",namedCurve:"P-256"},false,["verify"]);}
  catch{throw Error("FEED_PUBLIC_KEY_INVALID");}
