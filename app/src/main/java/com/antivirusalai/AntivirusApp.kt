@@ -1620,7 +1620,7 @@ private fun GuardianEarthScene(
     Image(
         painter = painterResource(id = R.drawable.guardian_earth_hero),
         contentDescription = tr(fa, "زمین و ربات نگهبان هوشمند AL AI", "Earth and the AL AI guardian"),
-        contentScale = ContentScale.Crop,
+        contentScale = ContentScale.Fit,
         modifier = modifier
     )
 }
