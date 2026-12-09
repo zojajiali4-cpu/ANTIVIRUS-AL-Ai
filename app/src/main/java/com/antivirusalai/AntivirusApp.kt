@@ -1334,7 +1334,7 @@ private fun DashboardScreen(
         // guardian's hand instead of spreading them across the full screen.
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(13.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             HomeHeroPanel(
                 fa = fa,
