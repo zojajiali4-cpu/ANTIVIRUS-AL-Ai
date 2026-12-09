@@ -1467,7 +1467,7 @@ private fun HomeHeroPanel(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(51.dp)
-                        .background(Color(0xFF1A0A35).copy(alpha = 0.70f), RoundedCornerShape(19.dp))
+                        .background(Color(0xFF1A0A35).copy(alpha = 0.80f), RoundedCornerShape(19.dp))
                         .border(1.dp, Color(0xFF9A42F4).copy(alpha = 0.82f), RoundedCornerShape(19.dp)),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceEvenly
