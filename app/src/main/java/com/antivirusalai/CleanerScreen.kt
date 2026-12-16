@@ -2,6 +2,8 @@ package com.antivirusalai
 
 import android.app.Activity
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas as AndroidCanvas
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -18,6 +20,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -58,6 +61,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -90,6 +95,9 @@ private const val CLEANER_MAX_FILES = 50_000
 private const val CLEANER_MAX_DIRECTORIES = 15_000
 private const val CLEANER_MAX_DEPTH = 32
 private const val CLEANER_MAX_CANDIDATES = 1_500
+private const val CLEANER_QUICK_MAX_FILES = 12_000
+private const val CLEANER_QUICK_MAX_DIRECTORIES = 2_500
+private const val CLEANER_QUICK_MAX_DEPTH = 8
 private const val CLEANER_HASH_BUDGET_BYTES = 256L * 1024L * 1024L
 private const val CLEANER_MAX_HASH_FILE_BYTES = 32L * 1024L * 1024L
 private const val CLEANER_LARGE_FILE_BYTES = 100L * 1024L * 1024L
@@ -175,6 +183,10 @@ fun CleanerScreen(fa: Boolean, onBack: () -> Unit) {
     var appCacheSelectedPackages by remember { mutableStateOf<Set<String>>(emptySet()) }
     var appCacheSearch by remember { mutableStateOf("") }
     var appCacheLoading by remember { mutableStateOf(false) }
+    var appCacheLoaded by remember { mutableStateOf(false) }
+    var appCacheSelectionInitialized by remember { mutableStateOf(false) }
+    var ownAppCacheEstimate by remember { mutableStateOf(0L) }
+    var cacheRefreshAfterRun by remember { mutableStateOf(false) }
     var appCacheMessage by remember { mutableStateOf<String?>(null) }
     var showCacheAutomationDisclosure by remember { mutableStateOf(false) }
     var cacheAutomationAccepted by remember {
@@ -244,13 +256,26 @@ fun CleanerScreen(fa: Boolean, onBack: () -> Unit) {
         appCacheLoading = true
         appCacheMessage = null
         try {
-            appCacheEntries = InstalledAppCacheInventory.load(context.applicationContext)
-            appCacheSelectedPackages = appCacheSelectedPackages.intersect(
-                appCacheEntries.map { it.packageName }.toSet()
-            )
+            val loadedEntries = InstalledAppCacheInventory.load(context.applicationContext)
+            appCacheEntries = loadedEntries
+            if (!appCacheSelectionInitialized) {
+                // Default to the measured caches shown in the list. Deletion
+                // still requires a separate, explicit user-started action.
+                appCacheSelectedPackages = loadedEntries
+                    .filter { (it.cacheBytes ?: 0L) > 0L }
+                    .map { it.packageName }
+                    .toSet()
+                appCacheSelectionInitialized = true
+            } else {
+                appCacheSelectedPackages = appCacheSelectedPackages.intersect(
+                    loadedEntries.map { it.packageName }.toSet()
+                )
+            }
+            appCacheLoaded = true
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
+            appCacheLoaded = false
             appCacheMessage = when (error.message) {
                 "USAGE_ACCESS_NOT_GRANTED" -> cleanerTr(fa, "دسترسی آمار مصرف برنامه‌ها فعال نیست.", "Usage access is not enabled.")
                 else -> error.message ?: cleanerTr(fa, "فهرست حجم کش برنامه‌ها خوانده نشد.", "Could not read installed-app cache statistics.")
@@ -265,7 +290,7 @@ fun CleanerScreen(fa: Boolean, onBack: () -> Unit) {
     ) {
         hasUsageStatsAccess = InstalledAppCacheInventory.hasUsageAccess(context)
         if (hasUsageStatsAccess && appCacheConsent) {
-            scope.launch { refreshPerAppCacheInventory() }
+            appCacheLoaded = false
         } else if (!hasUsageStatsAccess) {
             appCacheMessage = cleanerTr(fa, "دسترسی Usage Access فعال نشد؛ اندازه کش برنامه‌ها قابل خواندن نیست.",
                 "Usage Access was not enabled; per-app cache sizes cannot be read.")
@@ -329,6 +354,7 @@ fun CleanerScreen(fa: Boolean, onBack: () -> Unit) {
         }
         val started = AppCacheCleanupCoordinator.start(context, selected)
         cacheAutomationStatus = AppCacheCleanupCoordinator.status(context)
+        cacheRefreshAfterRun = started
         appCacheMessage = if (started) {
             cleanerTr(
                 fa,
@@ -345,9 +371,17 @@ fun CleanerScreen(fa: Boolean, onBack: () -> Unit) {
     }
 
     LaunchedEffect(Unit) {
+        ownAppCacheEstimate = withContext(Dispatchers.IO) {
+            estimateOwnAppCache(context.applicationContext)
+        }
         while (true) {
             cacheAutomationEnabled = AppCacheCleanupCoordinator.isServiceEnabled(context)
-            cacheAutomationStatus = AppCacheCleanupCoordinator.status(context)
+            val latestStatus = AppCacheCleanupCoordinator.status(context)
+            cacheAutomationStatus = latestStatus
+            if (cacheRefreshAfterRun && !latestStatus.active) {
+                cacheRefreshAfterRun = false
+                if (appCacheConsent && hasUsageStatsAccess) refreshPerAppCacheInventory()
+            }
             delay(900L)
         }
     }
@@ -378,6 +412,15 @@ fun CleanerScreen(fa: Boolean, onBack: () -> Unit) {
     val selectedBytes = scanResult?.candidates
         ?.filter { selectedIds.contains(it.id) }
         ?.fold(0L) { total, item -> CleanerPolicy.saturatedAdd(total, item.size) } ?: 0L
+    val knownAppCacheBytes = appCacheEntries.fold(0L) { total, entry ->
+        CleanerPolicy.saturatedAdd(total, entry.cacheBytes ?: 0L)
+    }
+    val selectedAppCacheBytes = appCacheEntries
+        .filter { appCacheSelectedPackages.contains(it.packageName) }
+        .fold(0L) { total, entry ->
+            CleanerPolicy.saturatedAdd(total, entry.cacheBytes ?: 0L)
+        }
+    val estimatedCleanableBytes = CleanerPolicy.saturatedAdd(knownAppCacheBytes, ownAppCacheEstimate)
     val safeBulkSelectionIds = scanResult?.candidates
         ?.filter { item ->
             (CleanerReason.TEMPORARY in item.reasons || CleanerReason.DUPLICATE in item.reasons) &&
@@ -391,7 +434,7 @@ fun CleanerScreen(fa: Boolean, onBack: () -> Unit) {
         if (hasBroadAccess) readCleanerStorageStats() else null
     }
 
-    fun startScan() {
+    fun startScan(deepScan: Boolean = false) {
         if (scanning || deleting) return
         scope.launch {
             scanning = true
@@ -401,10 +444,10 @@ fun CleanerScreen(fa: Boolean, onBack: () -> Unit) {
             visibleLimit = CLEANER_PREVIEW_COUNT
             try {
                 val result = withContext(Dispatchers.IO) {
-                    if (hasBroadAccess) scanSharedStorage(context)
+                    if (hasBroadAccess) scanSharedStorage(context, quick = !deepScan)
                     else {
                         val tree = selectedTreeUri
-                        if (tree != null) scanSelectedTree(context, tree)
+                        if (tree != null) scanSelectedTree(context, tree, compareDuplicates = deepScan)
                         else CleanerScanResult(0, 0, 0L, emptyList(), false, 0, 0L)
                     }
                 }
@@ -426,6 +469,17 @@ fun CleanerScreen(fa: Boolean, onBack: () -> Unit) {
             } finally {
                 scanning = false
             }
+        }
+    }
+
+    LaunchedEffect(hasBroadAccess, selectedTreeUri) {
+        if ((hasBroadAccess || selectedTreeUri != null) && scanResult == null && !scanning) {
+            startScan()
+        }
+    }
+    LaunchedEffect(appCacheConsent, hasUsageStatsAccess) {
+        if (appCacheConsent && hasUsageStatsAccess && !appCacheLoaded && !appCacheLoading) {
+            refreshPerAppCacheInventory()
         }
     }
 
@@ -455,6 +509,81 @@ fun CleanerScreen(fa: Boolean, onBack: () -> Unit) {
 
         activityTitle?.let { title ->
             CleanerFileActivityIndicator(fa = fa, title = title)
+        }
+
+        Card(
+            colors = CardDefaults.cardColors(containerColor = CleanerSurface),
+            shape = RoundedCornerShape(20.dp)
+        ) {
+            Column(
+                Modifier.fillMaxWidth().padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                Text(
+                    cleanerTr(fa, "فضای قابل آزادسازی", "Potentially recoverable space"),
+                    color = CleanerTextSecondary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    formatCleanerBytes(estimatedCleanableBytes),
+                    color = CleanerDanger,
+                    fontSize = 39.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    cleanerTr(
+                        fa,
+                        "کش قابل‌اندازه‌گیری برنامه‌ها: ${formatCleanerBytes(knownAppCacheBytes)}  •  Cache خود AL AI: ${formatCleanerBytes(ownAppCacheEstimate)}",
+                        "Measured app caches: ${formatCleanerBytes(knownAppCacheBytes)}  •  AL AI cache: ${formatCleanerBytes(ownAppCacheEstimate)}"
+                    ),
+                    color = CleanerTextSecondary,
+                    fontSize = 10.sp
+                )
+                Button(
+                    onClick = {
+                        when {
+                            !appCacheConsent -> showAppCacheConsent = true
+                            !hasUsageStatsAccess -> runCatching {
+                                usageAccessLauncher.launch(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+                            }.onFailure {
+                                appCacheMessage = cleanerTr(fa, "تنظیمات Usage Access باز نشد.", "Could not open Usage Access settings.")
+                            }
+                            !appCacheLoaded -> scope.launch { refreshPerAppCacheInventory() }
+                            else -> startSelectedCacheQueue()
+                        }
+                    },
+                    enabled = !scanning && !deleting && !appCacheLoading,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        when {
+                            appCacheLoaded && selectedAppCacheBytes > 0L ->
+                                cleanerTr(fa, "CLEAN (${formatCleanerBytes(selectedAppCacheBytes)})",
+                                    "CLEAN (${formatCleanerBytes(selectedAppCacheBytes)})")
+                            appCacheLoaded -> cleanerTr(fa, "کش قابل پاک‌سازی انتخاب نشده", "No app cache selected")
+                            else -> cleanerTr(fa, "محاسبه و پاک‌سازی Cache برنامه‌ها", "Calculate and clean app caches")
+                        }
+                    )
+                }
+                if (appCacheLoaded) {
+                    Text(
+                        cleanerTr(
+                            fa,
+                            "${appCacheEntries.size} برنامه بررسی شد • ${appCacheSelectedPackages.size} برنامه انتخاب شده",
+                            "${appCacheEntries.size} apps checked • ${appCacheSelectedPackages.size} selected"
+                        ),
+                        color = CleanerSuccess,
+                        fontSize = 10.sp
+                    )
+                } else if (appCacheConsent && hasUsageStatsAccess) {
+                    Text(
+                        cleanerTr(fa, "فهرست کش در حال آماده‌سازی است…", "App-cache inventory is being prepared…"),
+                        color = CleanerWarning,
+                        fontSize = 10.sp
+                    )
+                }
+            }
         }
 
         Card(colors = CardDefaults.cardColors(containerColor = CleanerSurface)) {
@@ -525,7 +654,18 @@ fun CleanerScreen(fa: Boolean, onBack: () -> Unit) {
                         enabled = !scanning && !deleting,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(cleanerTr(fa, "اسکن گستردهٔ حافظه", "Scan shared storage"))
+                        Text(cleanerTr(fa, "اسکن سریع فایل‌های قابل بررسی", "Quick cleanup scan"))
+                    }
+                    TextButton(
+                        onClick = { startScan(deepScan = true) },
+                        enabled = !scanning && !deleting,
+                        modifier = Modifier.align(Alignment.End)
+                    ) {
+                        Text(
+                            cleanerTr(fa, "بررسی گسترده‌تر و فایل‌های تکراری", "Deeper inspection and duplicate checks"),
+                            color = CleanerAccent,
+                            fontSize = 10.sp
+                        )
                     }
                 }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && hasBroadAccess) {
@@ -697,6 +837,8 @@ fun CleanerScreen(fa: Boolean, onBack: () -> Unit) {
                                     .edit().putBoolean("per_app_cache_inventory_consent", false).apply()
                                 appCacheEntries = emptyList()
                                 appCacheSelectedPackages = emptySet()
+                                appCacheLoaded = false
+                                appCacheSelectionInitialized = false
                                 appCacheMessage = cleanerTr(fa, "رضایت لغو شد.", "Consent revoked.")
                             }
                         ) {
@@ -792,6 +934,7 @@ fun CleanerScreen(fa: Boolean, onBack: () -> Unit) {
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.Bold
                                     )
+                                    InstalledAppCacheIcon(entry.packageName, entry.label)
                                 }
                             }
                         }
@@ -993,7 +1136,15 @@ fun CleanerScreen(fa: Boolean, onBack: () -> Unit) {
                                         .edit().putBoolean("per_app_cache_inventory_consent", true).apply()
                                     showAppCacheConsent = false
                                     hasUsageStatsAccess = InstalledAppCacheInventory.hasUsageAccess(context)
-                                    if (hasUsageStatsAccess) scope.launch { refreshPerAppCacheInventory() }
+                                    if (hasUsageStatsAccess) {
+                                        appCacheLoaded = false
+                                    } else {
+                                        runCatching {
+                                            usageAccessLauncher.launch(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+                                        }.onFailure {
+                                            appCacheMessage = cleanerTr(fa, "تنظیمات Usage Access باز نشد.", "Could not open Usage Access settings.")
+                                        }
+                                    }
                                 }
                             ) { Text(cleanerTr(fa, "موافقم", "Agree")) }
                         },
@@ -1506,6 +1657,39 @@ private fun CleanerHeroIcon() {
 }
 
 @Composable
+private fun InstalledAppCacheIcon(packageName: String, label: String) {
+    val context = LocalContext.current
+    val icon = remember(packageName) {
+        runCatching {
+            val drawable = context.packageManager.getApplicationIcon(packageName)
+            val edge = 96
+            val bitmap = Bitmap.createBitmap(edge, edge, Bitmap.Config.ARGB_8888)
+            drawable.setBounds(0, 0, edge, edge)
+            drawable.draw(AndroidCanvas(bitmap))
+            bitmap.asImageBitmap()
+        }.getOrNull()
+    }
+    if (icon != null) {
+        Image(
+            bitmap = icon,
+            contentDescription = label,
+            modifier = Modifier.size(36.dp),
+            contentScale = ContentScale.Fit
+        )
+    } else {
+        Surface(
+            modifier = Modifier.size(36.dp),
+            color = CleanerSurfaceSoft,
+            shape = RoundedCornerShape(9.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Text(label.take(1).uppercase(), color = CleanerAccent, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@Composable
 private fun CleanerMetric(modifier: Modifier, label: String, value: String) {
     Surface(
         modifier = modifier,
@@ -1537,12 +1721,20 @@ private fun cleanerReasonLabel(reasons: Set<CleanerReason>, fa: Boolean): String
         }
     }
 
-private suspend fun scanSharedStorage(context: Context): CleanerScanResult {
-    val roots = findCleanerStorageRoots(context)
+private suspend fun scanSharedStorage(context: Context, quick: Boolean): CleanerScanResult {
+    val roots = if (quick) findCleanerQuickScanRoots(context) else findCleanerStorageRoots(context)
     if (roots.isEmpty()) {
-        return CleanerScanResult(0, 0, 0L, emptyList(), true, 1, 0L)
+        return CleanerScanResult(
+            0, 0, 0L, emptyList(),
+            truncated = !quick,
+            issues = if (quick) 0 else 1,
+            duplicateBytesChecked = 0L
+        )
     }
 
+    val maxFiles = if (quick) CLEANER_QUICK_MAX_FILES else CLEANER_MAX_FILES
+    val maxDirectories = if (quick) CLEANER_QUICK_MAX_DIRECTORIES else CLEANER_MAX_DIRECTORIES
+    val maxDepth = if (quick) CLEANER_QUICK_MAX_DEPTH else CLEANER_MAX_DEPTH
     val files = ArrayList<CleanerScannableFile>()
     var failures = 0
     var visitedDirectories = 0
@@ -1554,12 +1746,12 @@ private suspend fun scanSharedStorage(context: Context): CleanerScanResult {
         queue.add(root to 0)
         while (queue.isNotEmpty()) {
             currentCoroutineContext().ensureActive()
-            if (files.size >= CLEANER_MAX_FILES || visitedDirectories >= CLEANER_MAX_DIRECTORIES) {
+            if (files.size >= maxFiles || visitedDirectories >= maxDirectories) {
                 truncated = true
                 break
             }
             val (directory, depth) = queue.removeFirst()
-            if (depth > CLEANER_MAX_DEPTH) {
+            if (depth > maxDepth) {
                 truncated = true
                 continue
             }
@@ -1619,16 +1811,16 @@ private suspend fun scanSharedStorage(context: Context): CleanerScanResult {
                             lastModifiedMillis = canonicalChild.lastModified().coerceAtLeast(0L)
                         )
                     )
-                    if (files.size >= CLEANER_MAX_FILES) {
+                    if (files.size >= maxFiles) {
                         truncated = true
                         break
                     }
                 }
             }
-            if (truncated && (files.size >= CLEANER_MAX_FILES ||
-                    visitedDirectories >= CLEANER_MAX_DIRECTORIES)) break
+            if (truncated && (files.size >= maxFiles ||
+                    visitedDirectories >= maxDirectories)) break
         }
-        if (files.size >= CLEANER_MAX_FILES || visitedDirectories >= CLEANER_MAX_DIRECTORIES) {
+        if (files.size >= maxFiles || visitedDirectories >= maxDirectories) {
             truncated = true
             break
         }
@@ -1639,11 +1831,34 @@ private suspend fun scanSharedStorage(context: Context): CleanerScanResult {
         files = files,
         directoriesScanned = visitedDirectories,
         truncated = truncated,
-        issues = failures
+        issues = failures,
+        compareDuplicates = !quick
     )
 }
 
-private suspend fun scanSelectedTree(context: Context, rootUri: Uri): CleanerScanResult {
+private fun findCleanerQuickScanRoots(context: Context): List<File> {
+    return findCleanerStorageRoots(context)
+        .flatMap { storageRoot ->
+            val commonFolders = listOf(
+                "Download", "Downloads", "DCIM", "Pictures", "Movies",
+                "Music", "Documents", "Bluetooth", "Android/media"
+            )
+            commonFolders
+                .filter(CleanerPolicy::isQuickScanRoot)
+                .map { relative -> File(storageRoot, relative) }
+        }
+        .mapNotNull { candidate ->
+            val canonical = runCatching { candidate.canonicalFile }.getOrNull() ?: return@mapNotNull null
+            canonical.takeIf { it.isDirectory && it.canRead() }
+        }
+        .distinctBy { it.path }
+}
+
+private suspend fun scanSelectedTree(
+    context: Context,
+    rootUri: Uri,
+    compareDuplicates: Boolean = false
+): CleanerScanResult {
     val root = DocumentFile.fromTreeUri(context, rootUri)
         ?: return CleanerScanResult(0, 0, 0L, emptyList(), true, 1, 0L)
     val queue = ArrayDeque<Pair<DocumentFile, Int>>()
@@ -1695,7 +1910,7 @@ private suspend fun scanSelectedTree(context: Context, rootUri: Uri): CleanerSca
             }
         }
     }
-    return analyzeCleanerFiles(context, files, directories, truncated, issues)
+    return analyzeCleanerFiles(context, files, directories, truncated, issues, compareDuplicates)
 }
 
 private suspend fun analyzeCleanerFiles(
@@ -1703,7 +1918,8 @@ private suspend fun analyzeCleanerFiles(
     files: List<CleanerScannableFile>,
     directoriesScanned: Int,
     truncated: Boolean,
-    issues: Int
+    issues: Int,
+    compareDuplicates: Boolean = true
 ): CleanerScanResult {
     val candidates = LinkedHashMap<String, CleanerItem>()
     var totalBytes = 0L
@@ -1740,11 +1956,15 @@ private suspend fun analyzeCleanerFiles(
     }
 
     var hashedBytes = 0L
-    val sameSizeGroups = files
-        .filter { it.size >= 1_024L && it.size <= CLEANER_MAX_HASH_FILE_BYTES }
-        .groupBy { it.size }
-        .values
-        .filter { it.size > 1 }
+    val sameSizeGroups = if (compareDuplicates) {
+        files
+            .filter { it.size >= 1_024L && it.size <= CLEANER_MAX_HASH_FILE_BYTES }
+            .groupBy { it.size }
+            .values
+            .filter { it.size > 1 }
+    } else {
+        emptyList()
+    }
 
     for (group in sameSizeGroups) {
         currentCoroutineContext().ensureActive()
