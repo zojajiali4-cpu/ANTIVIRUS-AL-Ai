@@ -424,7 +424,6 @@ fun CleanerScreen(fa: Boolean, onBack: () -> Unit) {
         .fold(0L) { total, entry ->
             CleanerPolicy.saturatedAdd(total, entry.cacheBytes ?: 0L)
         }
-    val estimatedCleanableBytes = CleanerPolicy.saturatedAdd(knownAppCacheBytes, ownAppCacheEstimate)
     val safeBulkSelectionIds = scanResult?.candidates
         ?.filter { item ->
             (CleanerReason.TEMPORARY in item.reasons || CleanerReason.DUPLICATE in item.reasons) &&
@@ -530,7 +529,7 @@ fun CleanerScreen(fa: Boolean, onBack: () -> Unit) {
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    if (appCacheLoaded || ownAppCacheEstimate > 0L) formatCleanerBytes(estimatedCleanableBytes) else "—",
+                    if (appCacheLoaded) formatCleanerBytes(selectedAppCacheBytes) else "—",
                     color = CleanerDanger,
                     fontSize = 39.sp,
                     fontWeight = FontWeight.Bold
@@ -554,8 +553,8 @@ fun CleanerScreen(fa: Boolean, onBack: () -> Unit) {
                         )
                         else -> cleanerTr(
                             fa,
-                            "کش برنامه‌ها: ${formatCleanerBytes(knownAppCacheBytes)}  •  Cache خود AL AI: ${formatCleanerBytes(ownAppCacheEstimate)}",
-                            "App caches: ${formatCleanerBytes(knownAppCacheBytes)}  •  AL AI cache: ${formatCleanerBytes(ownAppCacheEstimate)}"
+                            "کش انتخاب‌شده: ${formatCleanerBytes(selectedAppCacheBytes)} از ${formatCleanerBytes(knownAppCacheBytes)}  •  Cache خود AL AI: ${formatCleanerBytes(ownAppCacheEstimate)}",
+                            "Selected app caches: ${formatCleanerBytes(selectedAppCacheBytes)} of ${formatCleanerBytes(knownAppCacheBytes)}  •  AL AI cache: ${formatCleanerBytes(ownAppCacheEstimate)}"
                         )
                     },
                     color = CleanerTextSecondary,
