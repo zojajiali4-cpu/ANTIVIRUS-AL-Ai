@@ -226,6 +226,10 @@ fun CleanerScreen(fa: Boolean, onBack: () -> Unit) {
                 "Cache cleanup was cancelled or Android did not complete it.")
         }
         globalCacheClearPending = false
+        if (result.resultCode == Activity.RESULT_OK && appCacheConsent && hasUsageStatsAccess) {
+            appCacheLoaded = false
+            scope.launch { refreshPerAppCacheInventory() }
+        }
     }
 
     val settingsLauncher = rememberLauncherForActivityResult(
@@ -526,17 +530,34 @@ fun CleanerScreen(fa: Boolean, onBack: () -> Unit) {
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    formatCleanerBytes(estimatedCleanableBytes),
+                    if (appCacheLoaded || ownAppCacheEstimate > 0L) formatCleanerBytes(estimatedCleanableBytes) else "—",
                     color = CleanerDanger,
                     fontSize = 39.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    cleanerTr(
-                        fa,
-                        "کش قابل‌اندازه‌گیری برنامه‌ها: ${formatCleanerBytes(knownAppCacheBytes)}  •  Cache خود AL AI: ${formatCleanerBytes(ownAppCacheEstimate)}",
-                        "Measured app caches: ${formatCleanerBytes(knownAppCacheBytes)}  •  AL AI cache: ${formatCleanerBytes(ownAppCacheEstimate)}"
-                    ),
+                    when {
+                        !appCacheConsent -> cleanerTr(
+                            fa,
+                            "برای محاسبه کش برنامه‌ها، اجازه محلی لازم است.",
+                            "Local consent is needed to calculate app-cache sizes."
+                        )
+                        !hasUsageStatsAccess -> cleanerTr(
+                            fa,
+                            "برای محاسبه دقیق کش برنامه‌ها، Usage Access را فعال کن.",
+                            "Enable Usage Access to measure app caches accurately."
+                        )
+                        !appCacheLoaded -> cleanerTr(
+                            fa,
+                            "در حال خواندن آمار واقعی کش برنامه‌ها…",
+                            "Reading Android's app-cache statistics…"
+                        )
+                        else -> cleanerTr(
+                            fa,
+                            "کش برنامه‌ها: ${formatCleanerBytes(knownAppCacheBytes)}  •  Cache خود AL AI: ${formatCleanerBytes(ownAppCacheEstimate)}",
+                            "App caches: ${formatCleanerBytes(knownAppCacheBytes)}  •  AL AI cache: ${formatCleanerBytes(ownAppCacheEstimate)}"
+                        )
+                    },
                     color = CleanerTextSecondary,
                     fontSize = 10.sp
                 )
@@ -1500,6 +1521,9 @@ fun CleanerScreen(fa: Boolean, onBack: () -> Unit) {
                             }
                             cacheBytesCleared = deletedBytes
                             cacheBytesEstimate = null
+                            ownAppCacheEstimate = withContext(Dispatchers.IO) {
+                                estimateOwnAppCache(context.applicationContext)
+                            }
                             storageStatsRevision++
                             deleting = false
                             message = cleanerTr(
