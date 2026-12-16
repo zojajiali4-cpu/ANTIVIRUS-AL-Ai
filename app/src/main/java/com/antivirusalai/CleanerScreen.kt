@@ -228,7 +228,6 @@ fun CleanerScreen(fa: Boolean, onBack: () -> Unit) {
         globalCacheClearPending = false
         if (result.resultCode == Activity.RESULT_OK && appCacheConsent && hasUsageStatsAccess) {
             appCacheLoaded = false
-            scope.launch { refreshPerAppCacheInventory() }
         }
     }
 
@@ -480,7 +479,7 @@ fun CleanerScreen(fa: Boolean, onBack: () -> Unit) {
             startScan()
         }
     }
-    LaunchedEffect(appCacheConsent, hasUsageStatsAccess) {
+    LaunchedEffect(appCacheConsent, hasUsageStatsAccess, appCacheLoaded) {
         if (appCacheConsent && hasUsageStatsAccess && !appCacheLoaded && !appCacheLoading) {
             refreshPerAppCacheInventory()
         }
