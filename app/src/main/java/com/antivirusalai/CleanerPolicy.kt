@@ -11,9 +11,30 @@ internal object CleanerPolicy {
     // Only generic scratch extensions are eligible for the optional bulk-selection shortcut.
     // Download fragments and files named "cache" can still be active or valuable.
     private val temporaryExtensions = setOf("tmp", "temp")
+    private val quickScanDirectoryNames = setOf(
+        "download", "downloads", "dcim", "pictures", "movies", "music", "documents", "bluetooth"
+    )
     private val reviewOnlyExtensions = setOf(
         "part", "crdownload", "cache", "download", "log", "bak", "old"
     )
+
+    /**
+     * Fast cleaner inventory is deliberately limited to common user-visible
+     * media/download folders and Android/media. Private Android/data and OBB
+     * trees are never included in the fast traversal.
+     */
+    fun isQuickScanRoot(relativePath: String): Boolean {
+        val segments = relativePath
+            .replace('\\', '/')
+            .split('/')
+            .filter { it.isNotBlank() }
+            .map { it.lowercase(Locale.ROOT) }
+        return when {
+            segments.size == 1 -> segments[0] in quickScanDirectoryNames
+            segments.size == 2 -> segments[0] == "android" && segments[1] == "media"
+            else -> false
+        }
+    }
 
     fun isLikelyTemporaryName(name: String): Boolean =
         extensionOf(name) in temporaryExtensions

@@ -9,6 +9,9 @@ import android.os.Build
 import android.os.Process
 import android.os.storage.StorageManager
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 
 /**
@@ -26,6 +29,8 @@ data class InstalledAppCacheEntry(
 )
 
 object InstalledAppCacheInventory {
+    private const val CACHE_QUERY_BATCH_SIZE = 4
+
     fun hasUsageAccess(context: Context): Boolean {
         val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as? AppOpsManager ?: return false
         val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -61,34 +66,43 @@ object InstalledAppCacheInventory {
                 packageManager.getInstalledApplications(0)
             }
 
-            applications.asSequence()
-                .filter { it.packageName != context.packageName }
-                .map { info ->
-                    val label = runCatching { info.loadLabel(packageManager).toString() }
-                        .getOrNull()
-                        ?.takeIf { it.isNotBlank() }
-                        ?: info.packageName
-                    val cacheBytes = runCatching {
-                        val volume = info.storageUuid ?: StorageManager.UUID_DEFAULT
-                        storageStats.queryStatsForPackage(
-                            volume,
-                            info.packageName,
-                            Process.myUserHandle()
-                        ).cacheBytes.coerceAtLeast(0L)
-                    }.getOrNull()
-                    InstalledAppCacheEntry(
-                        packageName = info.packageName,
-                        label = label,
-                        cacheBytes = cacheBytes,
-                        isSystemApp = info.flags and (
-                            ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP
-                        ) != 0
-                    )
+            val visibleApplications = applications.filter { it.packageName != context.packageName }
+            // StorageStatsManager calls are synchronous and can be slow on some
+            // devices. Query a small batch concurrently instead of serializing
+            // a Binder call for every installed package or flooding the system
+            // service with one task per app.
+            val entries = visibleApplications.chunked(CACHE_QUERY_BATCH_SIZE).flatMap { batch ->
+                coroutineScope {
+                    batch.map { info ->
+                        async(Dispatchers.IO) {
+                            val label = runCatching { info.loadLabel(packageManager).toString() }
+                                .getOrNull()
+                                ?.takeIf { it.isNotBlank() }
+                                ?: info.packageName
+                            val cacheBytes = runCatching {
+                                val volume = info.storageUuid ?: StorageManager.UUID_DEFAULT
+                                storageStats.queryStatsForPackage(
+                                    volume,
+                                    info.packageName,
+                                    Process.myUserHandle()
+                                ).cacheBytes.coerceAtLeast(0L)
+                            }.getOrNull()
+                            InstalledAppCacheEntry(
+                                packageName = info.packageName,
+                                label = label,
+                                cacheBytes = cacheBytes,
+                                isSystemApp = info.flags and (
+                                    ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP
+                                ) != 0
+                            )
+                        }
+                    }.awaitAll()
                 }
-                .sortedWith(
-                    compareByDescending<InstalledAppCacheEntry> { it.cacheBytes ?: -1L }
-                        .thenBy { it.label.lowercase() }
-                )
-                .toList()
+            }
+
+            entries.sortedWith(
+                compareByDescending<InstalledAppCacheEntry> { it.cacheBytes ?: -1L }
+                    .thenBy { it.label.lowercase() }
+            )
         }
 }
