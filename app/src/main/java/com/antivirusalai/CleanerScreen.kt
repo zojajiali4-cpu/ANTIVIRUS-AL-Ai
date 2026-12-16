@@ -1709,9 +1709,10 @@ private fun InstalledAppCacheIcon(packageName: String, label: String) {
             }.getOrNull()
         }
     }
-    if (icon != null) {
+    val loadedIcon = icon
+    if (loadedIcon != null) {
         Image(
-            bitmap = icon,
+            bitmap = loadedIcon,
             contentDescription = label,
             modifier = Modifier.size(36.dp),
             contentScale = ContentScale.Fit
