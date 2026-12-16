@@ -36,9 +36,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -573,6 +575,10 @@ fun CleanerScreen(fa: Boolean, onBack: () -> Unit) {
                         }
                     },
                     enabled = !scanning && !deleting && !appCacheLoading,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = CleanerSuccess,
+                        contentColor = Color.White
+                    ),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
@@ -919,14 +925,9 @@ fun CleanerScreen(fa: Boolean, onBack: () -> Unit) {
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Checkbox(
-                                        checked = appCacheSelectedPackages.contains(entry.packageName),
-                                        onCheckedChange = { checked ->
-                                            appCacheSelectedPackages =
-                                                if (checked) appCacheSelectedPackages + entry.packageName
-                                                else appCacheSelectedPackages - entry.packageName
-                                        }
-                                    )
+                                    // Compose lays out children in reverse visual order in RTL:
+                                    // icon, label, size, checkbox => screenshot-like left-to-right result.
+                                    InstalledAppCacheIcon(entry.packageName, entry.label)
                                     Column(
                                         modifier = Modifier.weight(1f),
                                         verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -953,7 +954,19 @@ fun CleanerScreen(fa: Boolean, onBack: () -> Unit) {
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.Bold
                                     )
-                                    InstalledAppCacheIcon(entry.packageName, entry.label)
+                                    Checkbox(
+                                        checked = appCacheSelectedPackages.contains(entry.packageName),
+                                        onCheckedChange = { checked ->
+                                            appCacheSelectedPackages =
+                                                if (checked) appCacheSelectedPackages + entry.packageName
+                                                else appCacheSelectedPackages - entry.packageName
+                                        },
+                                        colors = CheckboxDefaults.colors(
+                                            checkedColor = CleanerSuccess,
+                                            uncheckedColor = CleanerTextSecondary,
+                                            checkmarkColor = Color.White
+                                        )
+                                    )
                                 }
                             }
                         }
@@ -1681,15 +1694,20 @@ private fun CleanerHeroIcon() {
 @Composable
 private fun InstalledAppCacheIcon(packageName: String, label: String) {
     val context = LocalContext.current
-    val icon = remember(packageName) {
-        runCatching {
-            val drawable = context.packageManager.getApplicationIcon(packageName)
-            val edge = 96
-            val bitmap = Bitmap.createBitmap(edge, edge, Bitmap.Config.ARGB_8888)
-            drawable.setBounds(0, 0, edge, edge)
-            drawable.draw(AndroidCanvas(bitmap))
-            bitmap.asImageBitmap()
-        }.getOrNull()
+    var icon by remember(packageName) {
+        mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null)
+    }
+    LaunchedEffect(packageName) {
+        icon = withContext(Dispatchers.IO) {
+            runCatching {
+                val drawable = context.packageManager.getApplicationIcon(packageName)
+                val edge = 96
+                val bitmap = Bitmap.createBitmap(edge, edge, Bitmap.Config.ARGB_8888)
+                drawable.setBounds(0, 0, edge, edge)
+                drawable.draw(AndroidCanvas(bitmap))
+                bitmap.asImageBitmap()
+            }.getOrNull()
+        }
     }
     if (icon != null) {
         Image(
