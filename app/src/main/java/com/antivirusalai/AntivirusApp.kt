@@ -560,18 +560,7 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
                                 .fillMaxWidth()
                                 .height(62.dp)
                         ) {
-                            if (displayedTab == MainTab.HOME.key) {
-                                Image(
-                                    painter = BitmapPainter(
-                                        image = ImageBitmap.imageResource(id = R.drawable.home_earth_background),
-                                        filterQuality = FilterQuality.High
-                                    ),
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Crop,
-                                    alignment = Alignment.BottomCenter,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                            }
+                            // Earth artwork is drawn once across the Home content, not cropped into this narrow bar.
                             MainNavigationBar(
                                 activeTab = activeTab,
                                 fa = fa,
@@ -598,7 +587,9 @@ fun AntivirusApp(inPictureInPicture: Boolean = false) {
                                 filterQuality = FilterQuality.High
                             ),
                             contentDescription = null,
-                            contentScale = ContentScale.Crop,
+                            // Fit keeps the full Earth globe visible instead of cutting off its edges.
+                            contentScale = ContentScale.Fit,
+                            alignment = Alignment.Center,
                             modifier = Modifier.fillMaxSize()
                         )
                     }
@@ -1327,14 +1318,14 @@ private fun DashboardScreen(
         modifier = modifier
             .fillMaxWidth()
             .fillMaxHeight()
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .padding(horizontal = 10.dp, vertical = 5.dp),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         // Keep the hero and every action menu together directly below the
         // guardian's hand instead of spreading them across the full screen.
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             HomeHeroPanel(
                 fa = fa,
@@ -1346,13 +1337,13 @@ private fun DashboardScreen(
             )
 
             // 7 mm below the guardian's hand (about 44 dp at Android's reference density).
-            Spacer(Modifier.height(44.dp))
+            Spacer(Modifier.height(5.dp))
 
             HomeScanActionCard(
                 title = tr(fa, "اسکن عمیق", "Deep scan"),
                 subtitle = tr(fa, "بررسی گسترده‌تر حافظه و برنامه‌ها", "Scan your device deeply"),
                 icon = "search",
-                height = 60.dp,
+                height = 52.dp,
                 enabled = !scanning,
                 onClick = onApkScan
             )
@@ -1363,25 +1354,25 @@ private fun DashboardScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     DashboardShortcutCard(
-                        modifier = Modifier.weight(1f).height(65.dp),
+                        modifier = Modifier.weight(1f).height(52.dp),
                         icon = "clean",
                         label = tr(fa, "پاک‌سازی", "Cleaner"),
                         onClick = onOpenCleaner
                     )
                     DashboardShortcutCard(
-                        modifier = Modifier.weight(1f).height(65.dp),
+                        modifier = Modifier.weight(1f).height(52.dp),
                         icon = "shield",
                         label = tr(fa, "محافظ هوشمند", "Smart guard"),
                         onClick = onOpenTools
                     )
                     DashboardShortcutCard(
-                        modifier = Modifier.weight(1f).height(65.dp),
+                        modifier = Modifier.weight(1f).height(52.dp),
                         icon = "lock",
                         label = tr(fa, "قرنطینه", "Quarantine"),
                         onClick = onOpenVault
                     )
                     DashboardShortcutCard(
-                        modifier = Modifier.weight(1f).height(65.dp),
+                        modifier = Modifier.weight(1f).height(52.dp),
                         icon = "settings",
                         label = tr(fa, "تنظیمات", "Settings"),
                         onClick = onOpenSettings
@@ -1392,7 +1383,7 @@ private fun DashboardScreen(
 
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             HomeCoreLayersCard(
                 fa = fa,
@@ -1418,12 +1409,12 @@ private fun HomeHeroPanel(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(405.dp)
+                .height(345.dp)
         ) {
             GuardianEarthScene(
                 fa = fa,
                 modifier = Modifier.fillMaxSize(),
-                robotHeight = 310.dp
+                robotHeight = 285.dp
             )
             Box(
                 modifier = Modifier
@@ -1440,14 +1431,14 @@ private fun HomeHeroPanel(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .fillMaxWidth(0.49f)
-                    .padding(top = 72.dp, end = 4.dp, start = 2.dp),
+                    .padding(top = 48.dp, end = 4.dp, start = 2.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
                     tr(fa, "نگهبان دیجیتال شما", "Your digital guardian"),
                     color = TextPrimary,
-                    fontSize = 17.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.ExtraBold,
                     textAlign = TextAlign.Center,
                     maxLines = 2
@@ -1466,9 +1457,9 @@ private fun HomeHeroPanel(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(51.dp)
-                        .background(Color(0xFF1A0A35).copy(alpha = 0.80f), RoundedCornerShape(19.dp))
-                        .border(1.dp, Color(0xFF9A42F4).copy(alpha = 0.82f), RoundedCornerShape(19.dp)),
+                        .height(44.dp)
+                        .background(Color(0xFF1A0A35).copy(alpha = 0.70f), RoundedCornerShape(15.dp))
+                        .border(1.dp, Color(0xFF9A42F4).copy(alpha = 0.72f), RoundedCornerShape(15.dp)),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
@@ -1498,13 +1489,13 @@ private fun HomeHeroPanel(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .offset(y = 44.dp)
+                    .offset(y = 0.dp)
             ) {
                 HomeScanActionCard(
                     title = if (scanning) tr(fa, "در حال اسکن...", "Scanning...") else tr(fa, "اسکن سریع", "Quick scan"),
                     subtitle = tr(fa, "بررسی فایل‌های قابل‌دسترسی", "Scan accessible files"),
                     icon = "folder",
-                    height = 70.dp,
+                    height = 56.dp,
                     enabled = !scanning,
                     onClick = onFileScan
                 )
@@ -1550,7 +1541,7 @@ private fun HomeScanActionCard(
     enabled: Boolean,
     onClick: () -> Unit
 ) {
-    val shape = RoundedCornerShape(23.dp)
+    val shape = RoundedCornerShape(17.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1564,12 +1555,12 @@ private fun HomeScanActionCard(
             )
             .border(1.dp, Color(0xFF9A35F1).copy(alpha = 0.95f), shape)
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Box(
-            modifier = Modifier.size(if (height >= 68.dp) 58.dp else 54.dp),
+            modifier = Modifier.size(if (height >= 54.dp) 44.dp else 40.dp),
             contentAlignment = Alignment.Center
         ) {
             Canvas(Modifier.fillMaxSize()) {
@@ -1601,19 +1592,19 @@ private fun HomeScanActionCard(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            Text(title, color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+            Text(title, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
             Text(
                 subtitle,
                 color = Color(0xFFC2AAE5),
-                fontSize = 10.sp,
-                lineHeight = 13.sp,
+                fontSize = 9.sp,
+                lineHeight = 11.sp,
                 maxLines = 2
             )
         }
 
         Box(
             modifier = Modifier
-                .size(31.dp)
+                .size(26.dp)
                 .background(
                     Brush.linearGradient(listOf(Color(0xFF8B22EE), Color(0xFF5C0CC7))),
                     CircleShape
