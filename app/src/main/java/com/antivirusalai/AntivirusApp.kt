@@ -2502,7 +2502,7 @@ private fun StorePromoCard(fa: Boolean, onClick: () -> Unit) {
             }
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(tr(fa, "طرح‌های اشتراک و فروشگاه", "Plans & membership"), color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                Text(tr(fa, "امکانات FREE، PLUS و FAMILY را ببین", "Explore FREE, PLUS and FAMILY"), color = TextSecondary, fontSize = 10.sp)
+                Text(tr(fa, "طرح‌های ماهانه، سه‌ماهه و سالانه", "Monthly, quarterly and annual plans"), color = TextSecondary, fontSize = 10.sp)
             }
             IconArt("chevron", tint = BrandTeal, size = 18.dp)
         }
