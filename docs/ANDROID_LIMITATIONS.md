@@ -11,9 +11,13 @@ The manifest requests `MANAGE_EXTERNAL_STORAGE` for broad shared-storage scannin
 - Package metadata exposed by Android's PackageManager: declared permissions, components, target SDK, and signing-certificate information where available.
 - Per-app cache sizes from `StorageStatsManager.queryStatsForPackage`, after explicit in-app consent and the user enabling Android's Usage Access special access.
 
-## Per-app cache cleanup
+## Cleaner quick pass and per-app cache cleanup
 
-- The cleaner lists installed packages, displays Android-reported cache sizes, supports search and multi-selection, and can automate the selected-package Settings flow only after a separate in-app disclosure and the user enabling its Accessibility service in Android Settings.
+- Entering Cleaner starts a bounded quick inventory automatically when All files access is already granted. The first pass is metadata-only: it traverses common shared folders (Download(s), DCIM, Pictures, Movies, Music, Documents, Bluetooth and Android/media), with limits of 12,000 files, 2,500 directories and depth 8. It does not hash file contents or attempt duplicate detection in this fast path.
+- A separate, user-started deeper inspection traverses the broader accessible shared-storage scope and may hash same-size file groups (subject to the existing 256 MiB budget) for duplicate review. Neither mode reads private app data.
+- The cleaner shows an app-cache total only after the user grants in-app consent and enables Usage Access. Android's StorageStatsManager supplies the per-package cache sizes; at most four package queries are issued concurrently to avoid serial delays without flooding the system service. Positive cache entries are initially selected for review, not deleted automatically. The displayed CLEAN total follows the current selection, and the screen measures the app's own cache separately.
+- Installed-app rows use each package's real launcher icon, name and Android-reported cache size. The user can search, select or unselect entries.
+- The cleaner lists installed packages and can automate the selected-package Settings flow only after a separate in-app disclosure and the user enabling its Accessibility service in Android Settings.
 - The service is package-scoped to `com.android.settings` and `com.samsung.android.settings`. During a cleanup explicitly started by the user, it recognizes only the Storage section and the exact localized **Clear cache** control. It does not tap Clear data, Clear storage, Uninstall, permissions, or controls in other applications.
 - After each action, the cleaner re-reads `StorageStatsManager` cache statistics. It distinguishes a measured cache reduction from an unverified tap; a tap alone is never reported as confirmed deletion.
 - The user can stop a run or revoke the in-app consent and disable the Accessibility service in Android Settings. This narrow automation requires a prominent disclosure and affirmative consent, plus the required Google Play Accessibility API declaration and review before Play distribution.
