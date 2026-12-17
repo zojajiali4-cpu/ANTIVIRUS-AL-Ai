@@ -32,6 +32,19 @@ class CleanerPolicyTest {
     }
 
     @Test
+    fun fastScanIsLimitedToCommonSharedFoldersAndAndroidMedia() {
+        assertTrue(CleanerPolicy.isQuickScanRoot("Download"))
+        assertTrue(CleanerPolicy.isQuickScanRoot("DCIM"))
+        assertTrue(CleanerPolicy.isQuickScanRoot("Pictures"))
+        assertTrue(CleanerPolicy.isQuickScanRoot("Android/media"))
+        assertFalse(CleanerPolicy.isQuickScanRoot("Android/data"))
+        assertFalse(CleanerPolicy.isQuickScanRoot("Android/obb"))
+        assertFalse(CleanerPolicy.isQuickScanRoot("Android/cache"))
+        assertFalse(CleanerPolicy.isQuickScanRoot("Alarms"))
+        assertFalse(CleanerPolicy.isQuickScanRoot("Download/nested"))
+    }
+
+    @Test
     fun protectsAndroidPrivateAndObbFoldersButAllowsMedia() {
         assertTrue(CleanerPolicy.isProtectedRelativePath("Android/data/com.example"))
         assertTrue(CleanerPolicy.isProtectedRelativePath("Android/obb/com.example"))
