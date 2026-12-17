@@ -1333,11 +1333,22 @@ private fun DashboardScreen(
                 threatFeedReady = threatFeedReady,
                 hasEvidence = hasEvidence,
                 onOpenScan = onOpenScan,
-                onFileScan = onFileScan
+                onOpenCleaner = onOpenCleaner,
+                onOpenTools = onOpenTools,
+                onOpenVault = onOpenVault,
+                onOpenSettings = onOpenSettings
             )
 
-            // 7 mm below the guardian's hand (about 44 dp at Android's reference density).
             Spacer(Modifier.height(5.dp))
+
+            HomeScanActionCard(
+                title = tr(fa, "اسکن سریع", "Quick scan"),
+                subtitle = tr(fa, "بررسی فایل‌های قابل‌دسترسی", "Scan accessible files"),
+                icon = "folder",
+                height = 52.dp,
+                enabled = !scanning,
+                onClick = onFileScan
+            )
 
             HomeScanActionCard(
                 title = tr(fa, "اسکن عمیق", "Deep scan"),
@@ -1347,38 +1358,6 @@ private fun DashboardScreen(
                 enabled = !scanning,
                 onClick = onApkScan
             )
-
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    DashboardShortcutCard(
-                        modifier = Modifier.weight(1f).height(52.dp),
-                        icon = "clean",
-                        label = tr(fa, "پاک‌سازی", "Cleaner"),
-                        onClick = onOpenCleaner
-                    )
-                    DashboardShortcutCard(
-                        modifier = Modifier.weight(1f).height(52.dp),
-                        icon = "shield",
-                        label = tr(fa, "محافظ هوشمند", "Smart guard"),
-                        onClick = onOpenTools
-                    )
-                    DashboardShortcutCard(
-                        modifier = Modifier.weight(1f).height(52.dp),
-                        icon = "lock",
-                        label = tr(fa, "قرنطینه", "Quarantine"),
-                        onClick = onOpenVault
-                    )
-                    DashboardShortcutCard(
-                        modifier = Modifier.weight(1f).height(52.dp),
-                        icon = "settings",
-                        label = tr(fa, "تنظیمات", "Settings"),
-                        onClick = onOpenSettings
-                    )
-                }
-            }
         }
 
         Column(
@@ -1403,7 +1382,10 @@ private fun HomeHeroPanel(
     threatFeedReady: Boolean,
     hasEvidence: Boolean,
     onOpenScan: () -> Unit,
-    onFileScan: () -> Unit
+    onOpenCleaner: () -> Unit,
+    onOpenTools: () -> Unit,
+    onOpenVault: () -> Unit,
+    onOpenSettings: () -> Unit
 ) {
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Box(
@@ -1485,20 +1467,39 @@ private fun HomeHeroPanel(
                     )
                 }
             }
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .offset(y = 0.dp)
-            ) {
-                HomeScanActionCard(
-                    title = if (scanning) tr(fa, "در حال اسکن...", "Scanning...") else tr(fa, "اسکن سریع", "Quick scan"),
-                    subtitle = tr(fa, "بررسی فایل‌های قابل‌دسترسی", "Scan accessible files"),
-                    icon = "folder",
-                    height = 56.dp,
-                    enabled = !scanning,
-                    onClick = onFileScan
-                )
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .padding(horizontal = 3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    DashboardShortcutCard(
+                        modifier = Modifier.weight(1f).height(46.dp),
+                        icon = "clean",
+                        label = tr(fa, "پاک‌سازی", "Cleaner"),
+                        onClick = onOpenCleaner
+                    )
+                    DashboardShortcutCard(
+                        modifier = Modifier.weight(1f).height(46.dp),
+                        icon = "shield",
+                        label = tr(fa, "محافظ", "Guard"),
+                        onClick = onOpenTools
+                    )
+                    DashboardShortcutCard(
+                        modifier = Modifier.weight(1f).height(46.dp),
+                        icon = "lock",
+                        label = tr(fa, "قرنطینه", "Vault"),
+                        onClick = onOpenVault
+                    )
+                    DashboardShortcutCard(
+                        modifier = Modifier.weight(1f).height(46.dp),
+                        icon = "settings",
+                        label = tr(fa, "تنظیمات", "Settings"),
+                        onClick = onOpenSettings
+                    )
+                }
             }
         }
     }
@@ -2515,27 +2516,27 @@ private fun DashboardShortcutCard(
     label: String,
     onClick: () -> Unit
 ) {
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(14.dp)
     Column(
         modifier = modifier
             .clip(shape)
             .clickable(onClick = onClick)
             .background(
                 Brush.verticalGradient(
-                    listOf(Color(0xFF35165B).copy(alpha = 0.80f), Color(0xFF1B102F).copy(alpha = 0.80f), Color(0xFF170C2B).copy(alpha = 0.80f))
+                    listOf(Color(0xFF35165B).copy(alpha = 0.70f), Color(0xFF1B102F).copy(alpha = 0.70f), Color(0xFF170C2B).copy(alpha = 0.70f))
                 ),
                 shape
             )
-            .border(1.dp, Color(0xFF922BEA).copy(alpha = 0.90f), shape)
-            .padding(horizontal = 2.dp, vertical = 5.dp),
+            .border(1.dp, Color(0xFF922BEA).copy(alpha = 0.76f), shape)
+            .padding(horizontal = 2.dp, vertical = 3.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
-        IconArt(icon, tint = Color(0xFFE0C2FF), size = 14.dp)
+        IconArt(icon, tint = Color(0xFFE0C2FF), size = 12.dp)
         Text(
             label,
             color = Color(0xFFF0E5FF),
-            fontSize = 9.sp,
+            fontSize = 8.5.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
